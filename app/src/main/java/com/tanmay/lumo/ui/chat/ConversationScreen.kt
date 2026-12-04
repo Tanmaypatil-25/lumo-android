@@ -14,6 +14,11 @@ import com.tanmay.lumo.ui.common.ImageViewerDialog
 import com.tanmay.lumo.ui.common.UserAvatar
 import com.tanmay.lumo.util.ImageValidationResult
 import com.tanmay.lumo.util.ProfileImageUtil
+import androidx.compose.foundation.content.MediaType
+import androidx.compose.foundation.content.ReceiveContentListener
+import androidx.compose.foundation.content.contentReceiver
+import androidx.compose.foundation.content.hasMediaType
+import androidx.compose.foundation.content.consume
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -212,6 +217,7 @@ fun ConversationScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ConversationContent(
     user: User,
@@ -309,6 +315,60 @@ private fun ConversationContent(
                 }
             }
         }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    val receiveContentListener = remember {
+        ReceiveContentListener { transferableContent ->
+            if (transferableContent.hasMediaType(MediaType.Image)) {
+                var handledUri: Uri? = null
+                transferableContent.consume { item ->
+                    val uri = item.uri
+                    if (uri != null && handledUri == null) {
+                        handledUri = uri
+                        true
+                    } else {
+                        false
+                    }
+                }
+
+                if (handledUri != null) {
+                    val uri = handledUri!!
+                    when (val result = ProfileImageUtil.validateImage(context, uri)) {
+                        is ImageValidationResult.Valid -> {
+                            selectedImageUri = uri
+                        }
+                        is ImageValidationResult.FileTooLarge -> {
+                            selectedImageUri = null
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Image size must not exceed 2 MB.")
+                            }
+                        }
+                        is ImageValidationResult.UnsupportedFormat -> {
+                            selectedImageUri = null
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Only JPG, PNG, and WebP images are allowed.")
+                            }
+                        }
+                        is ImageValidationResult.InvalidUri -> {
+                            selectedImageUri = null
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Failed to load or access the selected image.")
+                            }
+                        }
+                        is ImageValidationResult.Failure -> {
+                            selectedImageUri = null
+                            scope.launch {
+                                snackbarHostState.showSnackbar(result.message)
+                            }
+                        }
+                    }
+                }
+                null
+            } else {
+                transferableContent
+            }
+        }
+    }
 
     var typingJob by remember {
         mutableStateOf<Job?>(null)
@@ -707,7 +767,9 @@ private fun ConversationContent(
                         onStopTyping(user._id)
                     }
                 },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .contentReceiver(receiveContentListener),
                 placeholder = {
                     Text(
                         if (editingMessageId != null) {
