@@ -147,7 +147,21 @@ fun ConversationScreen(
                     .statusBarsPadding(),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator()
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator(
+                        color = Color(0xFF8B5CF6),
+                        strokeWidth = 3.dp,
+                        modifier = Modifier.size(36.dp)
+                    )
+                    Text(
+                        text = "Loading messages...",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFFA1A1AA)
+                    )
+                }
             }
         }
 
@@ -164,7 +178,7 @@ fun ConversationScreen(
 
                 Text(
                     text = state.message,
-                    color = MaterialTheme.colorScheme.error,
+                    color = Color(0xFFF87171),
                     style = MaterialTheme.typography.bodyLarge
                 )
 
@@ -176,17 +190,22 @@ fun ConversationScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Button(
+                    TextButton(
                         onClick = {
                             onSearchQueryChanged("")
                             onBack()
                         }
                     ) {
-                        Text("Back")
+                        Text("Back", color = Color(0xFFA1A1AA))
                     }
 
                     Button(
-                        onClick = onRetry
+                        onClick = onRetry,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF8B5CF6),
+                            contentColor = Color.White
+                        )
                     ) {
                         Text("Retry")
                     }
@@ -591,7 +610,11 @@ private fun ConversationContent(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center
                         ) {
-                            CircularProgressIndicator()
+                            CircularProgressIndicator(
+                                color = Color(0xFF8B5CF6),
+                                strokeWidth = 3.dp,
+                                modifier = Modifier.size(32.dp)
+                            )
                         }
                     }
 
@@ -602,7 +625,8 @@ private fun ConversationContent(
                         ) {
                             Text(
                                 text = searchState.error,
-                                color = MaterialTheme.colorScheme.error
+                                color = Color(0xFFF87171),
+                                style = MaterialTheme.typography.bodyMedium
                             )
                         }
                     }
@@ -615,7 +639,7 @@ private fun ConversationContent(
                             Text(
                                 text = "No matching messages found",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = Color(0xFFA1A1AA)
                             )
                         }
                     }
@@ -649,10 +673,16 @@ private fun ConversationContent(
             if (messages.isEmpty()) {
 
                 Box(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("No messages yet")
+                    Text(
+                        text = "No messages yet",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFFA1A1AA)
+                    )
                 }
 
             } else {
@@ -669,6 +699,7 @@ private fun ConversationContent(
                         ) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(24.dp),
+                                color = Color(0xFF8B5CF6),
                                 strokeWidth = 2.dp
                             )
                         }
@@ -973,7 +1004,15 @@ private fun ConversationContent(
                 .align(Alignment.BottomCenter)
                 .statusBarsPadding()
                 .imePadding()
-                .padding(bottom = 72.dp)
+                .padding(bottom = 72.dp),
+            snackbar = { snackbarData ->
+                Snackbar(
+                    snackbarData = snackbarData,
+                    containerColor = Color(0xFF121318),
+                    contentColor = Color(0xFFF5F5F7),
+                    shape = RoundedCornerShape(12.dp)
+                )
+            }
         )
     }
 }

@@ -209,7 +209,21 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator()
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            color = Color(0xFF8B5CF6),
+                            strokeWidth = 3.dp,
+                            modifier = Modifier.size(36.dp)
+                        )
+                        Text(
+                            text = "Loading conversations...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFFA1A1AA)
+                        )
+                    }
                 }
             }
 
@@ -223,17 +237,23 @@ fun HomeScreen(
 
                     Text(
                         text = state.message,
-                        color = MaterialTheme.colorScheme.error
+                        color = Color(0xFFF87171),
+                        style = MaterialTheme.typography.bodyLarge
                     )
 
                     Spacer(
-                        modifier = Modifier.height(12.dp)
+                        modifier = Modifier.height(16.dp)
                     )
 
                     Button(
                         onClick = {
                             chatViewModel.getUsers()
-                        }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF8B5CF6),
+                            contentColor = Color.White
+                        )
                     ) {
                         Text("Retry")
                     }

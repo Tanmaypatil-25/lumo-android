@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -162,7 +163,7 @@ fun ProfileScreen(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = state.imageError!!,
-                    color = MaterialTheme.colorScheme.error,
+                    color = Color(0xFFF87171),
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -206,7 +207,7 @@ fun ProfileScreen(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = state.error!!,
-                color = MaterialTheme.colorScheme.error,
+                color = Color(0xFFF87171),
                 style = MaterialTheme.typography.bodyMedium
             )
         }
