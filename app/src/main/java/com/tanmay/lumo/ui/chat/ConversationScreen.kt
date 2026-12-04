@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.tanmay.lumo.data.model.Message
 import com.tanmay.lumo.data.model.User
+import com.tanmay.lumo.ui.common.ImageViewerDialog
 import com.tanmay.lumo.ui.common.UserAvatar
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Job
@@ -240,6 +241,10 @@ private fun ConversationContent(
 
     var messageToDelete by remember {
         mutableStateOf<Message?>(null)
+    }
+
+    var activeImageViewerUrl by remember {
+        mutableStateOf<String?>(null)
     }
 
     val imagePickerLauncher =
@@ -533,6 +538,9 @@ private fun ConversationContent(
                                 message = message,
                                 selectedUser = user,
                                 isHighlighted = message._id == highlightedMessageId,
+                                onImageClick = { imageUrl ->
+                                    activeImageViewerUrl = imageUrl
+                                },
                                 onEdit = {
                                     typingJob?.cancel()
                                     onStopTyping(user._id)
@@ -752,6 +760,15 @@ private fun ConversationContent(
                 }
             )
         }
+
+        if (!activeImageViewerUrl.isNullOrBlank()) {
+            ImageViewerDialog(
+                imageUrl = activeImageViewerUrl!!,
+                onDismiss = {
+                    activeImageViewerUrl = null
+                }
+            )
+        }
     }
 }
 
@@ -889,6 +906,7 @@ private fun MessageItem(
     message: Message,
     selectedUser: User,
     isHighlighted: Boolean = false,
+    onImageClick: (String) -> Unit = {},
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -960,7 +978,10 @@ private fun MessageItem(
                             modifier = Modifier
                                 .width(220.dp)
                                 .height(220.dp)
-                                .clip(RoundedCornerShape(12.dp)),
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    onImageClick(message.image)
+                                },
                             contentScale = ContentScale.Crop
                         )
                     }
