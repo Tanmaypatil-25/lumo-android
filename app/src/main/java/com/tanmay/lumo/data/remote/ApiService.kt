@@ -21,6 +21,8 @@ import okhttp3.MultipartBody
 import com.tanmay.lumo.data.model.EditMessageRequest
 import com.tanmay.lumo.data.model.EditMessageResponse
 import com.tanmay.lumo.data.model.SearchMessagesResponse
+import com.tanmay.lumo.data.model.UpdateProfileRequest
+import com.tanmay.lumo.data.model.UpdateProfileResponse
 import retrofit2.http.DELETE
 
 interface ApiService {
@@ -56,6 +58,11 @@ interface ApiService {
     suspend fun signup(
         @Body request: SignupRequest
     ): Response<AuthResponse>
+
+    @PUT("api/auth/update-profile")
+    suspend fun updateProfile(
+        @Body request: UpdateProfileRequest
+    ): Response<UpdateProfileResponse>
 
     @PUT("api/messages/mark/{messageId}")
     suspend fun markMessageAsSeen(

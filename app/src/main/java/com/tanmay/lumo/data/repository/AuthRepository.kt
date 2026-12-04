@@ -6,6 +6,8 @@ import com.tanmay.lumo.data.remote.ApiService
 import retrofit2.Response
 import com.tanmay.lumo.data.model.CheckAuthResponse
 import com.tanmay.lumo.data.model.SignupRequest
+import com.tanmay.lumo.data.model.UpdateProfileRequest
+import com.tanmay.lumo.data.model.UpdateProfileResponse
 
 class AuthRepository(
     private val apiService: ApiService
@@ -43,5 +45,26 @@ class AuthRepository(
         )
 
         return apiService.signup(request)
+    }
+
+    suspend fun updateProfile(
+        request: UpdateProfileRequest
+    ): Response<UpdateProfileResponse> {
+        return apiService.updateProfile(request)
+    }
+
+    suspend fun updateProfile(
+        fullName: String,
+        bio: String,
+        profilePic: String? = null
+    ): Response<UpdateProfileResponse> {
+
+        val request = UpdateProfileRequest(
+            fullName = fullName,
+            bio = bio,
+            profilePic = profilePic
+        )
+
+        return apiService.updateProfile(request)
     }
 }
