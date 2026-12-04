@@ -176,7 +176,8 @@ fun HomeScreen(
 
             Text(
                 text = "Lumo",
-                style = MaterialTheme.typography.headlineMedium
+                style = MaterialTheme.typography.headlineMedium,
+                color = Color(0xFFF5F5F7)
             )
 
             Row(
@@ -185,13 +186,13 @@ fun HomeScreen(
                 TextButton(
                     onClick = { isProfileOpen = true }
                 ) {
-                    Text("Edit Profile")
+                    Text("Edit Profile", color = Color(0xFFF5F5F7))
                 }
 
                 TextButton(
                     onClick = onLogout
                 ) {
-                    Text("Logout")
+                    Text("Logout", color = Color(0xFFF5F5F7))
                 }
             }
         }
@@ -322,7 +323,7 @@ fun HomeScreen(
                         Text(
                             text = "No conversations available.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = Color(0xFFA1A1AA)
                         )
                     }
                 } else if (filteredUsers.isEmpty()) {
@@ -333,7 +334,7 @@ fun HomeScreen(
                         Text(
                             text = "No users match your search.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = Color(0xFFA1A1AA)
                         )
                     }
                 } else {
