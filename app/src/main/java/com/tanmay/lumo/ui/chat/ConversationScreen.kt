@@ -40,6 +40,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
+import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.TimeZone
 
 private val SearchIcon: ImageVector
     get() = ImageVector.Builder(
@@ -694,6 +700,9 @@ private fun SearchResultItem(
     onClick: () -> Unit
 ) {
     val receivedMessage = message.senderId == selectedUser._id
+    val formattedTime = remember(message.createdAt) {
+        formatMessageTime(message.createdAt)
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -743,15 +752,40 @@ private fun SearchResultItem(
                     )
                 }
 
-                if (message.edited) {
+                if (formattedTime.isNotBlank() || message.edited) {
                     Spacer(
-                        modifier = Modifier.height(2.dp)
+                        modifier = Modifier.height(4.dp)
                     )
 
-                    Text(
-                        text = "edited",
-                        style = MaterialTheme.typography.labelSmall
-                    )
+                    Row(
+                        modifier = Modifier.align(Alignment.End),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (message.edited) {
+                            Text(
+                                text = "edited",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                            )
+                        }
+
+                        if (formattedTime.isNotBlank()) {
+                            if (message.edited) {
+                                Text(
+                                    text = "•",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                )
+                            }
+
+                            Text(
+                                text = formattedTime,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -776,6 +810,10 @@ private fun MessageItem(
 
     val canDelete = !receivedMessage
     val canEdit = !receivedMessage && !message.text.isNullOrBlank()
+
+    val formattedTime = remember(message.createdAt) {
+        formatMessageTime(message.createdAt)
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -838,17 +876,41 @@ private fun MessageItem(
                         )
                     }
 
-                    if (message.edited) {
+                    if (formattedTime.isNotBlank() || message.edited) {
 
                         Spacer(
-                            modifier = Modifier.height(2.dp)
+                            modifier = Modifier.height(4.dp)
                         )
 
-                        Text(
-                            text = "edited",
-                            style =
-                                MaterialTheme.typography.labelSmall
-                        )
+                        Row(
+                            modifier = Modifier.align(Alignment.End),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (message.edited) {
+                                Text(
+                                    text = "edited",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                )
+                            }
+
+                            if (formattedTime.isNotBlank()) {
+                                if (message.edited) {
+                                    Text(
+                                        text = "•",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                    )
+                                }
+
+                                Text(
+                                    text = formattedTime,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -907,4 +969,28 @@ private fun uriToMultipart(
         filename = "image_${System.currentTimeMillis()}",
         body = requestBody
     )
+}
+
+private fun formatMessageTime(isoTimestamp: String?): String {
+    if (isoTimestamp.isNullOrBlank()) return ""
+    return try {
+        val instant = Instant.parse(isoTimestamp)
+        val zonedDateTime = instant.atZone(ZoneId.systemDefault())
+        val formatter = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
+        zonedDateTime.format(formatter)
+    } catch (e: Exception) {
+        try {
+            val sdfInput = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+            sdfInput.timeZone = TimeZone.getTimeZone("UTC")
+            val date = sdfInput.parse(isoTimestamp)
+            if (date != null) {
+                val sdfOutput = SimpleDateFormat("h:mm a", Locale.getDefault())
+                sdfOutput.format(date)
+            } else {
+                ""
+            }
+        } catch (ex: Exception) {
+            ""
+        }
+    }
 }
