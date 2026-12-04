@@ -924,9 +924,19 @@ private fun SearchResultItem(
     onClick: () -> Unit
 ) {
     val receivedMessage = message.senderId == selectedUser._id
+    val isOwnMessage = !receivedMessage
     val formattedTime = remember(message.createdAt) {
         formatMessageTime(message.createdAt)
     }
+
+    val bubbleShape = if (receivedMessage) {
+        RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 4.dp, bottomEnd = 16.dp)
+    } else {
+        RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 4.dp)
+    }
+
+    val bubbleColor = if (isOwnMessage) Color(0xFF2A1F45) else Color(0xFF1E1F28)
+    val bubbleBorder = if (isOwnMessage) BorderStroke(1.dp, Color(0x3B8B5CF6)) else BorderStroke(1.dp, Color(0x1AFFFFFF))
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -950,19 +960,16 @@ private fun SearchResultItem(
 
         Surface(
             modifier = Modifier.clickable { onClick() },
-            shape = MaterialTheme.shapes.medium,
-            tonalElevation = 2.dp,
-            color = if (receivedMessage) {
-                MaterialTheme.colorScheme.surfaceVariant
-            } else {
-                MaterialTheme.colorScheme.primaryContainer
-            }
+            shape = bubbleShape,
+            color = bubbleColor,
+            border = bubbleBorder,
+            tonalElevation = 0.dp
         ) {
             Column(
                 modifier = Modifier
                     .padding(
-                        horizontal = 12.dp,
-                        vertical = 8.dp
+                        horizontal = 14.dp,
+                        vertical = 10.dp
                     )
                     .widthIn(max = 280.dp)
             ) {
@@ -970,7 +977,7 @@ private fun SearchResultItem(
                     Text(
                         text = "📷 Photo",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.secondary
+                        color = Color(0xFFA1A1AA)
                     )
 
                     if (!message.text.isNullOrBlank()) {
@@ -983,11 +990,10 @@ private fun SearchResultItem(
                 if (!message.text.isNullOrBlank()) {
                     Text(
                         text = message.text,
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFFF5F5F7)
                     )
                 }
-
-                val isOwnMessage = !receivedMessage
 
                 if (formattedTime.isNotBlank() || message.edited || isOwnMessage) {
                     Spacer(
@@ -1003,7 +1009,7 @@ private fun SearchResultItem(
                             Text(
                                 text = "edited",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                color = Color(0xFFA1A1AA)
                             )
                         }
 
@@ -1012,14 +1018,14 @@ private fun SearchResultItem(
                                 Text(
                                     text = "•",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                    color = Color(0xFFA1A1AA)
                                 )
                             }
 
                             Text(
                                 text = formattedTime,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                color = Color(0xFFA1A1AA)
                             )
                         }
 
@@ -1028,14 +1034,14 @@ private fun SearchResultItem(
                                 Text(
                                     text = "•",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                    color = Color(0xFFA1A1AA)
                                 )
                             }
 
                             Text(
                                 text = if (message.seen) "Seen" else "Sent",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                color = Color(0xFFA1A1AA)
                             )
                         }
                     }
@@ -1070,6 +1076,24 @@ private fun MessageItem(
         formatMessageTime(message.createdAt)
     }
 
+    val bubbleShape = if (receivedMessage) {
+        RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 4.dp, bottomEnd = 16.dp)
+    } else {
+        RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 4.dp)
+    }
+
+    val bubbleColor = when {
+        isHighlighted -> Color(0x408B5CF6)
+        isOwnMessage -> Color(0xFF2A1F45)
+        else -> Color(0xFF1E1F28)
+    }
+
+    val bubbleBorder = when {
+        isHighlighted -> BorderStroke(2.dp, Color(0xFF8B5CF6))
+        isOwnMessage -> BorderStroke(1.dp, Color(0x3B8B5CF6))
+        else -> BorderStroke(1.dp, Color(0x1AFFFFFF))
+    }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement =
@@ -1101,16 +1125,17 @@ private fun MessageItem(
                         }
                     }
                 ),
-                shape = MaterialTheme.shapes.medium,
-                border = if (isHighlighted) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-                tonalElevation = if (isHighlighted) 6.dp else 2.dp
+                shape = bubbleShape,
+                color = bubbleColor,
+                border = bubbleBorder,
+                tonalElevation = 0.dp
             ) {
 
                 Column(
                     modifier = Modifier
                         .padding(
-                            horizontal = 12.dp,
-                            vertical = 8.dp
+                            horizontal = 14.dp,
+                            vertical = 10.dp
                         )
                         .widthIn(max = 280.dp)
                 ) {
@@ -1140,7 +1165,9 @@ private fun MessageItem(
                         }
 
                         Text(
-                            text = message.text
+                            text = message.text,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFFF5F5F7)
                         )
                     }
 
@@ -1159,7 +1186,7 @@ private fun MessageItem(
                                 Text(
                                     text = "edited",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                    color = Color(0xFFA1A1AA)
                                 )
                             }
 
@@ -1168,14 +1195,14 @@ private fun MessageItem(
                                     Text(
                                         text = "•",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                        color = Color(0xFFA1A1AA)
                                     )
                                 }
 
                                 Text(
                                     text = formattedTime,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                    color = Color(0xFFA1A1AA)
                                 )
                             }
 
@@ -1184,14 +1211,14 @@ private fun MessageItem(
                                     Text(
                                         text = "•",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                        color = Color(0xFFA1A1AA)
                                     )
                                 }
 
                                 Text(
                                     text = if (message.seen) "Seen" else "Sent",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                    color = Color(0xFFA1A1AA)
                                 )
                             }
                         }
