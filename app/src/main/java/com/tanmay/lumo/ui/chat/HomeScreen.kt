@@ -13,6 +13,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.BorderStroke
 import com.tanmay.lumo.data.model.User
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tanmay.lumo.ui.common.UserAvatar
@@ -27,7 +30,7 @@ private val SearchIcon: ImageVector
         viewportWidth = 24f,
         viewportHeight = 24f
     ).apply {
-        path(fill = SolidColor(Color.Black)) {
+        path(fill = SolidColor(Color(0xFFA1A1AA))) {
             moveTo(15.5f, 14f)
             horizontalLineToRelative(-0.79f)
             lineToRelative(-0.28f, -0.27f)
@@ -59,7 +62,7 @@ private val CloseIcon: ImageVector
         viewportWidth = 24f,
         viewportHeight = 24f
     ).apply {
-        path(fill = SolidColor(Color.Black)) {
+        path(fill = SolidColor(Color(0xFFA1A1AA))) {
             moveTo(19f, 6.41f)
             lineTo(17.59f, 5f)
             lineTo(12f, 10.59f)
@@ -244,13 +247,23 @@ fun HomeScreen(
                     onValueChange = { searchQuery = it },
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = {
-                        Text("Search users...")
+                        Text("Search users...", color = Color(0xFF71717A))
                     },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color(0x0CFFFFFF),
+                        unfocusedContainerColor = Color(0x0CFFFFFF),
+                        focusedBorderColor = Color(0x21FFFFFF),
+                        unfocusedBorderColor = Color(0x14FFFFFF),
+                        focusedTextColor = Color(0xFFF5F5F7),
+                        unfocusedTextColor = Color(0xFFF5F5F7)
+                    ),
                     leadingIcon = {
                         Icon(
                             imageVector = SearchIcon,
-                            contentDescription = null
+                            contentDescription = null,
+                            tint = Color(0xFFA1A1AA)
                         )
                     },
                     trailingIcon = {
@@ -260,7 +273,8 @@ fun HomeScreen(
                             ) {
                                 Icon(
                                     imageVector = CloseIcon,
-                                    contentDescription = "Clear search"
+                                    contentDescription = "Clear search",
+                                    tint = Color(0xFFA1A1AA)
                                 )
                             }
                         }
@@ -339,7 +353,12 @@ private fun UserItem(
             .fillMaxWidth()
             .clickable {
                 onClick()
-            }
+            },
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, Color(0x14FFFFFF)),
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF121318)
+        )
     ) {
 
         Row(
@@ -365,14 +384,25 @@ private fun UserItem(
 
                 Text(
                     text = user.fullName,
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color(0xFFF5F5F7)
                 )
 
                 if (isOnline) {
-                    Text(
-                        text = "Online",
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            modifier = Modifier.size(8.dp),
+                            shape = CircleShape,
+                            color = Color(0xFF4ADE80)
+                        ) {}
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Online",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF4ADE80)
+                        )
+                    }
                 }
 
                 if (!user.bio.isNullOrBlank()) {
@@ -383,14 +413,18 @@ private fun UserItem(
 
                     Text(
                         text = user.bio,
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFFA1A1AA)
                     )
                 }
             }
 
             if (unseenCount > 0) {
 
-                Badge {
+                Badge(
+                    containerColor = Color(0xFF8B5CF6),
+                    contentColor = Color.White
+                ) {
                     Text(
                         text = unseenCount.toString()
                     )

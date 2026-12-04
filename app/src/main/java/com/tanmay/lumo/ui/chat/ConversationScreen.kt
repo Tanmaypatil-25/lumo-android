@@ -1,6 +1,7 @@
 package com.tanmay.lumo.ui.chat
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -37,6 +38,7 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
@@ -444,7 +446,7 @@ private fun ConversationContent(
                     onBack()
                 }
             ) {
-                Text("Back")
+                Text("Back", color = Color(0xFFA1A1AA))
             }
 
             Spacer(
@@ -472,7 +474,9 @@ private fun ConversationContent(
 
                 Column {
                     Text(
-                        text = user.fullName
+                        text = user.fullName,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color(0xFFF5F5F7)
                     )
 
                     Text(
@@ -481,7 +485,12 @@ private fun ConversationContent(
                             isOnline -> "Online"
                             else -> "Offline"
                         },
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall,
+                        color = when {
+                            isTyping -> Color(0xFFC4B5FD)
+                            isOnline -> Color(0xFF4ADE80)
+                            else -> Color(0xFF71717A)
+                        }
                     )
                 }
             }
@@ -498,7 +507,8 @@ private fun ConversationContent(
             ) {
                 Icon(
                     imageVector = if (isSearchActive) CloseIcon else SearchIcon,
-                    contentDescription = if (isSearchActive) "Close search" else "Search messages"
+                    contentDescription = if (isSearchActive) "Close search" else "Search messages",
+                    tint = Color(0xFFA1A1AA)
                 )
             }
         }
@@ -515,13 +525,23 @@ private fun ConversationContent(
                 },
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = {
-                    Text("Search in conversation...")
+                    Text("Search in conversation...", color = Color(0xFF71717A))
                 },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color(0x0CFFFFFF),
+                    unfocusedContainerColor = Color(0x0CFFFFFF),
+                    focusedBorderColor = Color(0x21FFFFFF),
+                    unfocusedBorderColor = Color(0x14FFFFFF),
+                    focusedTextColor = Color(0xFFF5F5F7),
+                    unfocusedTextColor = Color(0xFFF5F5F7)
+                ),
                 leadingIcon = {
                     Icon(
                         imageVector = SearchIcon,
-                        contentDescription = null
+                        contentDescription = null,
+                        tint = Color(0xFFA1A1AA)
                     )
                 },
                 trailingIcon = {
@@ -533,7 +553,8 @@ private fun ConversationContent(
                         ) {
                             Icon(
                                 imageVector = CloseIcon,
-                                contentDescription = "Clear query"
+                                contentDescription = "Clear query",
+                                tint = Color(0xFFA1A1AA)
                             )
                         }
                     }
@@ -542,7 +563,8 @@ private fun ConversationContent(
         }
 
         HorizontalDivider(
-            modifier = Modifier.padding(vertical = 8.dp)
+            modifier = Modifier.padding(vertical = 8.dp),
+            color = Color(0x14FFFFFF)
         )
 
         val isSearching = isSearchActive && searchState.query.isNotBlank()
@@ -740,7 +762,7 @@ private fun ConversationContent(
                 },
                 enabled = editingMessageId == null
             ) {
-                Text("Image")
+                Text("Image", color = Color(0xFFA1A1AA))
             }
 
             OutlinedTextField(
@@ -776,12 +798,22 @@ private fun ConversationContent(
                             "Edit message..."
                         } else {
                             "Type a message..."
-                        }
+                        },
+                        color = Color(0xFF71717A)
                     )
                 },
                 singleLine = false,
                 minLines = 1,
                 maxLines = 4,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color(0x0CFFFFFF),
+                    unfocusedContainerColor = Color(0x0CFFFFFF),
+                    focusedBorderColor = Color(0x21FFFFFF),
+                    unfocusedBorderColor = Color(0x14FFFFFF),
+                    focusedTextColor = Color(0xFFF5F5F7),
+                    unfocusedTextColor = Color(0xFFF5F5F7)
+                ),
                 keyboardOptions = KeyboardOptions(
                     imeAction = ImeAction.Default
                 )
@@ -790,6 +822,8 @@ private fun ConversationContent(
             Spacer(
                 modifier = Modifier.width(8.dp)
             )
+
+            val canSubmit = messageText.isNotBlank() || selectedImageUri != null || editingMessageId != null
 
             Button(
                 onClick = {
@@ -830,10 +864,28 @@ private fun ConversationContent(
                         messageText = ""
                         selectedImageUri = null
                     }
-                }
+                },
+                enabled = canSubmit,
+                shape = RoundedCornerShape(15.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.Transparent,
+                    disabledContainerColor = Color(0x0DFFFFFF)
+                ),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                modifier = Modifier
+                    .height(48.dp)
+                    .background(
+                        brush = if (canSubmit) {
+                            Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF6366F1)))
+                        } else {
+                            Brush.linearGradient(listOf(Color(0x0DFFFFFF), Color(0x0DFFFFFF)))
+                        },
+                        shape = RoundedCornerShape(15.dp)
+                    )
             ) {
                 Text(
-                    if (editingMessageId != null) "Save" else "Send"
+                    if (editingMessageId != null) "Save" else "Send",
+                    color = if (canSubmit) Color.White else Color(0xFF71717A)
                 )
             }
         }
