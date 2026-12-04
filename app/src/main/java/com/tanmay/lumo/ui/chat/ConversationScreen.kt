@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.tanmay.lumo.data.model.Message
 import com.tanmay.lumo.data.model.User
+import com.tanmay.lumo.ui.common.UserAvatar
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -331,6 +332,17 @@ private fun ConversationContent(
 
             Spacer(
                 modifier = Modifier.width(8.dp)
+            )
+
+            UserAvatar(
+                profilePicUrl = user.profilePic,
+                fullName = user.fullName,
+                size = 40.dp,
+                textStyle = MaterialTheme.typography.titleSmall
+            )
+
+            Spacer(
+                modifier = Modifier.width(12.dp)
             )
 
             Column(
@@ -761,8 +773,19 @@ private fun SearchResultItem(
                 Arrangement.Start
             } else {
                 Arrangement.End
-            }
+            },
+        verticalAlignment = Alignment.Bottom
     ) {
+        if (receivedMessage) {
+            UserAvatar(
+                profilePicUrl = selectedUser.profilePic,
+                fullName = selectedUser.fullName,
+                size = 28.dp,
+                textStyle = MaterialTheme.typography.labelMedium
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+
         Surface(
             modifier = Modifier.clickable { onClick() },
             shape = MaterialTheme.shapes.medium,
@@ -891,8 +914,18 @@ private fun MessageItem(
                 Arrangement.Start
             } else {
                 Arrangement.End
-            }
+            },
+        verticalAlignment = Alignment.Bottom
     ) {
+        if (receivedMessage) {
+            UserAvatar(
+                profilePicUrl = selectedUser.profilePic,
+                fullName = selectedUser.fullName,
+                size = 28.dp,
+                textStyle = MaterialTheme.typography.labelMedium
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+        }
 
         Box {
 

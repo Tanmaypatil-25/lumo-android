@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 import com.tanmay.lumo.data.model.User
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tanmay.lumo.ui.common.UserAvatar
 import com.tanmay.lumo.ui.profile.ProfileScreen
 import com.tanmay.lumo.ui.profile.ProfileViewModel
 
@@ -346,6 +347,16 @@ private fun UserItem(
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+
+            UserAvatar(
+                profilePicUrl = user.profilePic,
+                fullName = user.fullName,
+                size = 48.dp
+            )
+
+            Spacer(
+                modifier = Modifier.width(12.dp)
+            )
 
             Column(
                 modifier = Modifier.weight(1f)
