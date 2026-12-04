@@ -38,6 +38,7 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
@@ -272,6 +273,14 @@ private fun ConversationContent(
 
     var isDetailsSheetOpen by remember {
         mutableStateOf(false)
+    }
+
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(isDetailsSheetOpen, activeImageViewerUrl) {
+        if (isDetailsSheetOpen || !activeImageViewerUrl.isNullOrBlank()) {
+            keyboardController?.hide()
+        }
     }
 
     val scope = rememberCoroutineScope()
