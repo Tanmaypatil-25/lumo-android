@@ -8,11 +8,72 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 import com.tanmay.lumo.data.model.User
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tanmay.lumo.ui.profile.ProfileScreen
 import com.tanmay.lumo.ui.profile.ProfileViewModel
+
+private val SearchIcon: ImageVector
+    get() = ImageVector.Builder(
+        name = "Search",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(15.5f, 14f)
+            horizontalLineToRelative(-0.79f)
+            lineToRelative(-0.28f, -0.27f)
+            curveTo(15.41f, 12.59f, 16f, 11.11f, 16f, 9.5f)
+            curveTo(16f, 5.91f, 13.09f, 3f, 9.5f, 3f)
+            curveTo(5.91f, 3f, 3f, 5.91f, 3f, 9.5f)
+            curveTo(3f, 13.09f, 5.91f, 16f, 9.5f, 16f)
+            curveTo(11.11f, 16f, 12.59f, 15.41f, 13.73f, 14.43f)
+            lineToRelative(0.27f, 0.28f)
+            lineToRelative(0f, 0.79f)
+            lineToRelative(5f, 4.99f)
+            lineToRelative(1.49f, -1.49f)
+            lineToRelative(-4.99f, -5f)
+            close()
+            moveTo(9.5f, 14f)
+            curveTo(7.01f, 14f, 5f, 11.99f, 5f, 9.5f)
+            curveTo(5f, 7.01f, 7.01f, 5f, 9.5f, 5f)
+            curveTo(11.99f, 5f, 14f, 7.01f, 14f, 9.5f)
+            curveTo(14f, 11.99f, 11.99f, 14f, 9.5f, 14f)
+            close()
+        }
+    }.build()
+
+private val CloseIcon: ImageVector
+    get() = ImageVector.Builder(
+        name = "Close",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(19f, 6.41f)
+            lineTo(17.59f, 5f)
+            lineTo(12f, 10.59f)
+            lineTo(6.41f, 5f)
+            lineTo(5f, 6.41f)
+            lineTo(10.59f, 12f)
+            lineTo(5f, 17.59f)
+            lineTo(6.41f, 19f)
+            lineTo(12f, 13.41f)
+            lineTo(17.59f, 19f)
+            lineTo(19f, 17.59f)
+            lineTo(13.41f, 12f)
+            close()
+        }
+    }.build()
 
 @Composable
 fun HomeScreen(
@@ -29,6 +90,7 @@ fun HomeScreen(
     val typingUsers by chatViewModel.typingUsers.collectAsState()
 
     var isProfileOpen by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         chatViewModel.getUsers()
@@ -175,25 +237,86 @@ fun HomeScreen(
 
             is ChatUiState.Success -> {
 
-                LazyColumn(
-                    verticalArrangement =
-                        Arrangement.spacedBy(8.dp)
-                ) {
-
-                    items(
-                        items = state.users,
-                        key = { user -> user._id }
-                    ) { user ->
-
-                        UserItem(
-                            user = user,
-                            unseenCount =
-                                state.unseenMessages[user._id] ?: 0,
-                            isOnline = user._id in onlineUsers,
-                            onClick = {
-                                chatViewModel.selectUser(user)
-                            }
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = {
+                        Text("Search users...")
+                    },
+                    singleLine = true,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = SearchIcon,
+                            contentDescription = null
                         )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { searchQuery = "" }
+                            ) {
+                                Icon(
+                                    imageVector = CloseIcon,
+                                    contentDescription = "Clear search"
+                                )
+                            }
+                        }
+                    }
+                )
+
+                Spacer(
+                    modifier = Modifier.height(16.dp)
+                )
+
+                val trimmedQuery = searchQuery.trim()
+                val filteredUsers = if (trimmedQuery.isBlank()) {
+                    state.users
+                } else {
+                    state.users.filter { user ->
+                        user.fullName.contains(trimmedQuery, ignoreCase = true)
+                    }
+                }
+
+                if (state.users.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "No conversations available.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else if (filteredUsers.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "No users match your search.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(
+                            items = filteredUsers,
+                            key = { user -> user._id }
+                        ) { user ->
+                            UserItem(
+                                user = user,
+                                unseenCount = state.unseenMessages[user._id] ?: 0,
+                                isOnline = user._id in onlineUsers,
+                                onClick = {
+                                    chatViewModel.selectUser(user)
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -221,8 +344,7 @@ private fun UserItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalAlignment =
-                Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically
         ) {
 
             Column(
@@ -231,8 +353,7 @@ private fun UserItem(
 
                 Text(
                     text = user.fullName,
-                    style =
-                        MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium
                 )
 
                 if (isOnline) {
@@ -250,8 +371,7 @@ private fun UserItem(
 
                     Text(
                         text = user.bio,
-                        style =
-                            MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium
                     )
                 }
             }
