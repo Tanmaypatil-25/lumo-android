@@ -12,6 +12,8 @@ import com.tanmay.lumo.data.model.Message
 import com.tanmay.lumo.data.model.User
 import com.tanmay.lumo.ui.common.ImageViewerDialog
 import com.tanmay.lumo.ui.common.UserAvatar
+import com.tanmay.lumo.util.ImageValidationResult
+import com.tanmay.lumo.util.ProfileImageUtil
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -251,19 +253,49 @@ private fun ConversationContent(
         mutableStateOf(false)
     }
 
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
     val imagePickerLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.PickVisualMedia()
         ) { uri ->
 
             if (uri != null) {
-                selectedImageUri = uri
+                when (val result = ProfileImageUtil.validateImage(context, uri)) {
+                    is ImageValidationResult.Valid -> {
+                        selectedImageUri = uri
+                    }
+                    is ImageValidationResult.FileTooLarge -> {
+                        selectedImageUri = null
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Image size must not exceed 2 MB.")
+                        }
+                    }
+                    is ImageValidationResult.UnsupportedFormat -> {
+                        selectedImageUri = null
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Only JPG, PNG, and WebP images are allowed.")
+                        }
+                    }
+                    is ImageValidationResult.InvalidUri -> {
+                        selectedImageUri = null
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Failed to load or access the selected image.")
+                        }
+                    }
+                    is ImageValidationResult.Failure -> {
+                        selectedImageUri = null
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                result.message
+                            )
+                        }
+                    }
+                }
             }
         }
-
-    val scope = rememberCoroutineScope()
-
-    val context = LocalContext.current
 
     var typingJob by remember {
         mutableStateOf<Job?>(null)
@@ -312,13 +344,16 @@ private fun ConversationContent(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .imePadding()
-            .padding(16.dp)
+    Box(
+        modifier = Modifier.fillMaxSize()
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .imePadding()
+                .padding(16.dp)
+        ) {
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -771,6 +806,7 @@ private fun ConversationContent(
                 }
             )
         }
+    }
 
         if (isDetailsSheetOpen) {
             ConversationDetailsSheet(
@@ -794,6 +830,15 @@ private fun ConversationContent(
                 }
             )
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .statusBarsPadding()
+                .imePadding()
+                .padding(bottom = 72.dp)
+        )
     }
 }
 

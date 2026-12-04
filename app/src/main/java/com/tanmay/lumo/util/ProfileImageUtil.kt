@@ -6,6 +6,25 @@ import android.util.Base64
 import android.webkit.MimeTypeMap
 import java.util.Locale
 
+sealed class ImageValidationResult {
+
+    data object Valid : ImageValidationResult()
+
+    data object InvalidUri : ImageValidationResult()
+
+    data class UnsupportedFormat(
+        val mimeType: String?
+    ) : ImageValidationResult()
+
+    data class FileTooLarge(
+        val sizeBytes: Long
+    ) : ImageValidationResult()
+
+    data class Failure(
+        val message: String
+    ) : ImageValidationResult()
+}
+
 sealed class ProfileImageResult {
 
     data class Success(
@@ -38,10 +57,10 @@ object ProfileImageUtil {
         "image/webp"
     )
 
-    fun processAndConvertImage(
+    fun validateImage(
         context: Context,
         uri: Uri
-    ): ProfileImageResult {
+    ): ImageValidationResult {
         return try {
             val contentResolver = context.contentResolver
 
@@ -57,36 +76,66 @@ object ProfileImageUtil {
             }
 
             if (mimeType == null || mimeType !in ALLOWED_MIME_TYPES) {
-                return ProfileImageResult.UnsupportedFormat(mimeType)
+                return ImageValidationResult.UnsupportedFormat(mimeType)
             }
 
             val inputStream = contentResolver.openInputStream(uri)
-                ?: return ProfileImageResult.InvalidUri
+                ?: return ImageValidationResult.InvalidUri
 
             val bytes = inputStream.use { stream ->
                 stream.readBytes()
             }
 
             if (bytes.isEmpty()) {
-                return ProfileImageResult.InvalidUri
+                return ImageValidationResult.InvalidUri
             }
 
             if (bytes.size > MAX_FILE_SIZE_BYTES) {
-                return ProfileImageResult.FileTooLarge(bytes.size.toLong())
+                return ImageValidationResult.FileTooLarge(bytes.size.toLong())
             }
 
-            val normalizedMime = if (mimeType == "image/jpg") "image/jpeg" else mimeType
-            val base64Encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
-            val dataUri = "data:$normalizedMime;base64,$base64Encoded"
-
-            ProfileImageResult.Success(dataUri)
+            ImageValidationResult.Valid
 
         } catch (e: SecurityException) {
-            ProfileImageResult.InvalidUri
+            ImageValidationResult.InvalidUri
         } catch (e: Exception) {
-            ProfileImageResult.Failure(
+            ImageValidationResult.Failure(
                 e.message ?: "Failed to process image"
             )
+        }
+    }
+
+    fun processAndConvertImage(
+        context: Context,
+        uri: Uri
+    ): ProfileImageResult {
+        return when (val validation = validateImage(context, uri)) {
+            is ImageValidationResult.InvalidUri -> ProfileImageResult.InvalidUri
+            is ImageValidationResult.UnsupportedFormat -> ProfileImageResult.UnsupportedFormat(validation.mimeType)
+            is ImageValidationResult.FileTooLarge -> ProfileImageResult.FileTooLarge(validation.sizeBytes)
+            is ImageValidationResult.Failure -> ProfileImageResult.Failure(validation.message)
+            is ImageValidationResult.Valid -> {
+                try {
+                    val contentResolver = context.contentResolver
+                    val mimeType = contentResolver.getType(uri)?.lowercase(Locale.US) ?: "image/jpeg"
+                    val inputStream = contentResolver.openInputStream(uri)
+                        ?: return ProfileImageResult.InvalidUri
+
+                    val bytes = inputStream.use { stream ->
+                        stream.readBytes()
+                    }
+
+                    val normalizedMime = if (mimeType == "image/jpg") "image/jpeg" else mimeType
+                    val base64Encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                    val dataUri = "data:$normalizedMime;base64,$base64Encoded"
+
+                    ProfileImageResult.Success(dataUri)
+                } catch (e: Exception) {
+                    ProfileImageResult.Failure(
+                        e.message ?: "Failed to convert image"
+                    )
+                }
+            }
         }
     }
 }
