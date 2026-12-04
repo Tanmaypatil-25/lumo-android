@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 
 private val SearchIcon: ImageVector
     get() = ImageVector.Builder(
@@ -573,7 +575,7 @@ private fun ConversationContent(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.Bottom
         ) {
 
             TextButton(
@@ -623,7 +625,12 @@ private fun ConversationContent(
                         }
                     )
                 },
-                singleLine = true
+                singleLine = false,
+                minLines = 1,
+                maxLines = 4,
+                keyboardOptions = KeyboardOptions(
+                    imeAction = ImeAction.Default
+                )
             )
 
             Spacer(
