@@ -232,6 +232,10 @@ private fun ConversationContent(
         mutableStateOf<String?>(null)
     }
 
+    var messageToDelete by remember {
+        mutableStateOf<Message?>(null)
+    }
+
     val imagePickerLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.PickVisualMedia()
@@ -519,13 +523,10 @@ private fun ConversationContent(
                                     messageText = message.text.orEmpty()
                                 },
                                 onDelete = {
-                                    if (editingMessageId == message._id) {
-                                        editingMessageId = null
-                                        messageText = ""
-                                    }
-                                    onDeleteMessage(message._id)
+                                    messageToDelete = message
                                 }
                             )
+                        }
                         }
                     }
                 }
@@ -690,8 +691,50 @@ private fun ConversationContent(
             }
         }
 
+        if (messageToDelete != null) {
+            val targetMessage = messageToDelete!!
+
+            AlertDialog(
+                onDismissRequest = {
+                    messageToDelete = null
+                },
+                title = {
+                    Text("Delete message?")
+                },
+                text = {
+                    Text("This message will be permanently deleted for everyone in this conversation.")
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val msgId = targetMessage._id
+                            messageToDelete = null
+
+                            if (editingMessageId == msgId) {
+                                editingMessageId = null
+                                messageText = ""
+                            }
+                            onDeleteMessage(msgId)
+                        }
+                    ) {
+                        Text(
+                            text = "Delete",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            messageToDelete = null
+                        }
+                    ) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
     }
-}
 
 @Composable
 private fun SearchResultItem(
