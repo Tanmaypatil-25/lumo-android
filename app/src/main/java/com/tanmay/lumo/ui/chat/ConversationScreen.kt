@@ -752,7 +752,9 @@ private fun SearchResultItem(
                     )
                 }
 
-                if (formattedTime.isNotBlank() || message.edited) {
+                val isOwnMessage = !receivedMessage
+
+                if (formattedTime.isNotBlank() || message.edited || isOwnMessage) {
                     Spacer(
                         modifier = Modifier.height(4.dp)
                     )
@@ -785,6 +787,22 @@ private fun SearchResultItem(
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                             )
                         }
+
+                        if (isOwnMessage) {
+                            if (message.edited || formattedTime.isNotBlank()) {
+                                Text(
+                                    text = "•",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                )
+                            }
+
+                            Text(
+                                text = if (message.seen) "Seen" else "Sent",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                            )
+                        }
                     }
                 }
             }
@@ -803,6 +821,7 @@ private fun MessageItem(
 ) {
 
     val receivedMessage = message.senderId == selectedUser._id
+    val isOwnMessage = !receivedMessage
 
     var showMenu by remember {
         mutableStateOf(false)
@@ -876,7 +895,7 @@ private fun MessageItem(
                         )
                     }
 
-                    if (formattedTime.isNotBlank() || message.edited) {
+                    if (formattedTime.isNotBlank() || message.edited || isOwnMessage) {
 
                         Spacer(
                             modifier = Modifier.height(4.dp)
@@ -906,6 +925,22 @@ private fun MessageItem(
 
                                 Text(
                                     text = formattedTime,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                )
+                            }
+
+                            if (isOwnMessage) {
+                                if (message.edited || formattedTime.isNotBlank()) {
+                                    Text(
+                                        text = "•",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                    )
+                                }
+
+                                Text(
+                                    text = if (message.seen) "Seen" else "Sent",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                                 )
