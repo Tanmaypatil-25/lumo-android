@@ -129,7 +129,9 @@ fun ConversationScreen(
         ConversationUiState.Loading -> {
 
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding(),
                 contentAlignment = Alignment.Center
             ) {
                 CircularProgressIndicator()
@@ -139,7 +141,10 @@ fun ConversationScreen(
         is ConversationUiState.Error -> {
 
             Column(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -300,6 +305,8 @@ private fun ConversationContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
+            .imePadding()
             .padding(16.dp)
     ) {
 
@@ -527,7 +534,6 @@ private fun ConversationContent(
                                 }
                             )
                         }
-                        }
                     }
                 }
             }
@@ -735,6 +741,7 @@ private fun ConversationContent(
             )
         }
     }
+}
 
 @Composable
 private fun SearchResultItem(
