@@ -19,6 +19,7 @@ sealed class ConversationUiState {
     ) : ConversationUiState()
 
     data class Error(
-        val message: String
+        val message: String,
+        val selectedUser: User? = null
     ) : ConversationUiState()
 }

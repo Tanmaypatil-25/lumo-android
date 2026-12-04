@@ -114,6 +114,7 @@ fun ConversationScreen(
     searchState: SearchUiState,
     onSearchQueryChanged: (String) -> Unit,
     onBack: () -> Unit,
+    onRetry: () -> Unit,
     onSendMessage: (String, MultipartBody.Part?) -> Unit,
     onlineUsers: Set<String>,
     typingUsers: Set<String>,
@@ -155,20 +156,32 @@ fun ConversationScreen(
 
                 Text(
                     text = state.message,
-                    color = MaterialTheme.colorScheme.error
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyLarge
                 )
 
                 Spacer(
                     modifier = Modifier.height(16.dp)
                 )
 
-                Button(
-                    onClick = {
-                        onSearchQueryChanged("")
-                        onBack()
-                    }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Back")
+                    Button(
+                        onClick = {
+                            onSearchQueryChanged("")
+                            onBack()
+                        }
+                    ) {
+                        Text("Back")
+                    }
+
+                    Button(
+                        onClick = onRetry
+                    ) {
+                        Text("Retry")
+                    }
                 }
             }
         }

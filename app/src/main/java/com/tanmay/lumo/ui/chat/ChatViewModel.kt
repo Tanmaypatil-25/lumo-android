@@ -53,6 +53,8 @@ class ChatViewModel : ViewModel() {
 
     private var isNavigatingToMessage = false
 
+    private var lastSelectedUser: User? = null
+
     private var conversationGeneration = 0
 
     private val _searchState = MutableStateFlow(SearchUiState())
@@ -229,6 +231,7 @@ class ChatViewModel : ViewModel() {
 
     fun selectUser(user: User) {
 
+        lastSelectedUser = user
         conversationGeneration++
         isLoadingOlderMessages = false
         isNavigatingToMessage = false
@@ -271,7 +274,8 @@ class ChatViewModel : ViewModel() {
 
                         _conversationState.value =
                             ConversationUiState.Error(
-                                "Empty response from server"
+                                message = "Empty response from server",
+                                selectedUser = user
                             )
                     }
 
@@ -279,7 +283,8 @@ class ChatViewModel : ViewModel() {
 
                     _conversationState.value =
                         ConversationUiState.Error(
-                            "Failed to load messages"
+                            message = "Failed to load messages",
+                            selectedUser = user
                         )
                 }
 
@@ -287,11 +292,18 @@ class ChatViewModel : ViewModel() {
 
                 _conversationState.value =
                     ConversationUiState.Error(
-                        e.message
-                            ?: "Something went wrong"
+                        message = e.message
+                            ?: "Something went wrong",
+                        selectedUser = user
                     )
             }
         }
+    }
+
+    fun retryConversation() {
+        if (_conversationState.value is ConversationUiState.Loading) return
+        val user = lastSelectedUser ?: return
+        selectUser(user)
     }
 
 

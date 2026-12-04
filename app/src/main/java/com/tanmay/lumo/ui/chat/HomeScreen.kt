@@ -120,6 +120,7 @@ fun HomeScreen(
                 chatViewModel.onSearchQueryChanged(query)
             },
             onBack = { chatViewModel.closeConversation() },
+            onRetry = { chatViewModel.retryConversation() },
             onSendMessage = { text, image ->
                 chatViewModel.sendMessage(
                     text = text,
