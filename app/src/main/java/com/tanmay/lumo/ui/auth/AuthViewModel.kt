@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import com.tanmay.lumo.data.local.SessionManager
 
+import com.tanmay.lumo.data.model.User
+
 class AuthViewModel(
     private val sessionManager: SessionManager
 ) : ViewModel() {
@@ -22,13 +24,30 @@ class AuthViewModel(
 
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
+    private val _currentUser = MutableStateFlow<User?>(null)
+
+    val currentUser: StateFlow<User?> = _currentUser.asStateFlow()
+
+    fun updateCurrentUser(user: User) {
+        _currentUser.value = user
+    }
+
     fun checkAuth() {
         viewModelScope.launch {
             try {
                 val response = repository.checkAuth()
 
-                if (!response.isSuccessful) {
+                if (response.isSuccessful) {
+                    val body = response.body()
+                    if (body != null && body.success) {
+                        _currentUser.value = body.user
+                    } else {
+                        sessionManager.clearSession()
+                        _currentUser.value = null
+                    }
+                } else {
                     sessionManager.clearSession()
+                    _currentUser.value = null
                 }
             } catch (e: Exception) {
                 // Don't logout on network failure
@@ -39,6 +58,7 @@ class AuthViewModel(
     fun logout() {
         viewModelScope.launch {
             sessionManager.clearSession()
+            _currentUser.value = null
             _uiState.value = AuthUiState.Idle
         }
     }
@@ -67,6 +87,7 @@ class AuthViewModel(
 
                     if (body != null) {
                         sessionManager.saveToken(body.token)
+                        _currentUser.value = body.userData
                         _uiState.value = AuthUiState.Success(body)
                     } else {
                         _uiState.value =
@@ -106,6 +127,7 @@ class AuthViewModel(
 
                     if (body != null) {
                         sessionManager.saveToken(body.token)
+                        _currentUser.value = body.userData
                         _uiState.value = AuthUiState.Success(body)
                     } else {
                         _uiState.value = AuthUiState.Error("Empty response from server")
