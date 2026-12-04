@@ -20,6 +20,7 @@ import retrofit2.http.Part
 import okhttp3.MultipartBody
 import com.tanmay.lumo.data.model.EditMessageRequest
 import com.tanmay.lumo.data.model.EditMessageResponse
+import com.tanmay.lumo.data.model.SearchMessagesResponse
 import retrofit2.http.DELETE
 
 interface ApiService {
@@ -44,6 +45,12 @@ interface ApiService {
         @Query("limit") limit: Int = 30,
         @Query("before") before: String? = null
     ): Response<MessagesResponse>
+
+    @GET("api/messages/search/{userId}")
+    suspend fun searchMessages(
+        @Path("userId") userId: String,
+        @Query("q") query: String
+    ): Response<SearchMessagesResponse>
 
     @POST("api/auth/signup")
     suspend fun signup(

@@ -8,6 +8,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import com.tanmay.lumo.data.model.User
 import com.tanmay.lumo.data.remote.SocketManager
 import okhttp3.MultipartBody
@@ -48,7 +51,17 @@ class ChatViewModel : ViewModel() {
 
     private var isLoadingOlderMessages = false
 
+    private var isNavigatingToMessage = false
+
     private var conversationGeneration = 0
+
+    private val _searchState = MutableStateFlow(SearchUiState())
+
+    val searchState: StateFlow<SearchUiState> = _searchState.asStateFlow()
+
+    val searchUiState: StateFlow<SearchUiState> = searchState
+
+    private var searchJob: Job? = null
 
     init {
         SocketManager.setOnNewMessageListener { message ->
@@ -218,6 +231,8 @@ class ChatViewModel : ViewModel() {
 
         conversationGeneration++
         isLoadingOlderMessages = false
+        isNavigatingToMessage = false
+        resetSearchState()
 
         viewModelScope.launch {
 
@@ -353,7 +368,223 @@ class ChatViewModel : ViewModel() {
     fun closeConversation() {
         conversationGeneration++
         isLoadingOlderMessages = false
+        isNavigatingToMessage = false
+        resetSearchState()
         _conversationState.value = ConversationUiState.Idle
+    }
+
+    fun onSearchQueryChanged(query: String) {
+        searchJob?.cancel()
+        searchJob = null
+
+        if (query.isBlank()) {
+            _searchState.value = SearchUiState(query = query)
+            return
+        }
+
+        val currentState = _conversationState.value
+        if (currentState !is ConversationUiState.Success) {
+            _searchState.value = SearchUiState(
+                query = query,
+                isLoading = false,
+                results = emptyList(),
+                error = null
+            )
+            return
+        }
+
+        val userId = currentState.selectedUser._id
+        val currentGeneration = conversationGeneration
+
+        _searchState.value = _searchState.value.copy(
+            query = query,
+            isLoading = true,
+            error = null
+        )
+
+        searchJob = viewModelScope.launch {
+            delay(350)
+
+            try {
+                val response = repository.searchMessages(
+                    userId = userId,
+                    query = query
+                )
+
+                if (currentGeneration != conversationGeneration) {
+                    return@launch
+                }
+
+                val latestState = _conversationState.value
+                if (latestState !is ConversationUiState.Success ||
+                    latestState.selectedUser._id != userId
+                ) {
+                    return@launch
+                }
+
+                if (response.isSuccessful) {
+                    val body = response.body()
+                    if (body != null && body.success) {
+                        _searchState.value = _searchState.value.copy(
+                            isLoading = false,
+                            results = body.messages,
+                            error = null
+                        )
+                    } else {
+                        _searchState.value = _searchState.value.copy(
+                            isLoading = false,
+                            results = emptyList(),
+                            error = "Failed to search messages"
+                        )
+                    }
+                } else {
+                    _searchState.value = _searchState.value.copy(
+                        isLoading = false,
+                        results = emptyList(),
+                        error = "Failed to search messages"
+                    )
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) {
+                    throw e
+                }
+                if (currentGeneration == conversationGeneration) {
+                    _searchState.value = _searchState.value.copy(
+                        isLoading = false,
+                        results = emptyList(),
+                        error = e.message ?: "Failed to search messages"
+                    )
+                }
+            }
+        }
+    }
+
+    fun searchMessages(query: String) {
+        onSearchQueryChanged(query)
+    }
+
+    fun updateSearchQuery(query: String) {
+        onSearchQueryChanged(query)
+    }
+
+    private fun resetSearchState() {
+        searchJob?.cancel()
+        searchJob = null
+        _searchState.value = SearchUiState()
+    }
+
+    fun navigateToMessage(messageId: String) {
+        val currentState = _conversationState.value
+        if (currentState !is ConversationUiState.Success) return
+
+        if (currentState.messages.any { it._id == messageId }) {
+            _conversationState.value = currentState.copy(
+                targetMessageId = messageId
+            )
+            return
+        }
+
+        if (!currentState.hasMore || currentState.nextCursor == null || isNavigatingToMessage) {
+            return
+        }
+
+        val userId = currentState.selectedUser._id
+        val requestGeneration = conversationGeneration
+        isNavigatingToMessage = true
+
+        _conversationState.value = currentState.copy(
+            isLoadingOlderMessages = true
+        )
+
+        viewModelScope.launch {
+            try {
+                var currentCursor = currentState.nextCursor
+                var currentHasMore = currentState.hasMore
+
+                while (currentHasMore && currentCursor != null) {
+                    if (requestGeneration != conversationGeneration) {
+                        return@launch
+                    }
+
+                    val latestState = _conversationState.value
+                    if (latestState !is ConversationUiState.Success ||
+                        latestState.selectedUser._id != userId
+                    ) {
+                        return@launch
+                    }
+
+                    val response = repository.getMessages(
+                        userId = userId,
+                        before = currentCursor
+                    )
+
+                    if (requestGeneration != conversationGeneration) {
+                        return@launch
+                    }
+
+                    if (!response.isSuccessful) {
+                        break
+                    }
+
+                    val body = response.body() ?: break
+
+                    val stateAfterResponse = _conversationState.value
+                    if (stateAfterResponse !is ConversationUiState.Success ||
+                        stateAfterResponse.selectedUser._id != userId
+                    ) {
+                        return@launch
+                    }
+
+                    val existingIds = stateAfterResponse.messages
+                        .map { it._id }
+                        .toSet()
+
+                    val newOlderMessages = body.messages.filter {
+                        it._id !in existingIds
+                    }
+
+                    val updatedMessages = newOlderMessages + stateAfterResponse.messages
+                    currentHasMore = body.hasMore
+                    currentCursor = body.nextCursor
+
+                    val targetFound = updatedMessages.any { it._id == messageId }
+
+                    _conversationState.value = stateAfterResponse.copy(
+                        messages = updatedMessages,
+                        hasMore = currentHasMore,
+                        nextCursor = currentCursor,
+                        targetMessageId = if (targetFound) messageId else null
+                    )
+
+                    if (targetFound) {
+                        break
+                    }
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) {
+                    throw e
+                }
+            } finally {
+                if (requestGeneration == conversationGeneration) {
+                    isNavigatingToMessage = false
+                    val finalState = _conversationState.value
+                    if (finalState is ConversationUiState.Success) {
+                        _conversationState.value = finalState.copy(
+                            isLoadingOlderMessages = false
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun clearTargetMessage() {
+        val currentState = _conversationState.value
+        if (currentState is ConversationUiState.Success && currentState.targetMessageId != null) {
+            _conversationState.value = currentState.copy(
+                targetMessageId = null
+            )
+        }
     }
 
     fun sendMessage(

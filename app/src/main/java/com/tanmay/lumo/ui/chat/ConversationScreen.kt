@@ -29,14 +29,78 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 
+private val SearchIcon: ImageVector
+    get() = ImageVector.Builder(
+        name = "Search",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(15.5f, 14f)
+            horizontalLineToRelative(-0.79f)
+            lineToRelative(-0.28f, -0.27f)
+            curveTo(15.41f, 12.59f, 16f, 11.11f, 16f, 9.5f)
+            curveTo(16f, 5.91f, 13.09f, 3f, 9.5f, 3f)
+            curveTo(5.91f, 3f, 3f, 5.91f, 3f, 9.5f)
+            curveTo(3f, 13.09f, 5.91f, 16f, 9.5f, 16f)
+            curveTo(11.11f, 16f, 12.59f, 15.41f, 13.73f, 14.43f)
+            lineToRelative(0.27f, 0.28f)
+            lineToRelative(0f, 0.79f)
+            lineToRelative(5f, 4.99f)
+            lineToRelative(1.49f, -1.49f)
+            lineToRelative(-4.99f, -5f)
+            close()
+            moveTo(9.5f, 14f)
+            curveTo(7.01f, 14f, 5f, 11.99f, 5f, 9.5f)
+            curveTo(5f, 7.01f, 7.01f, 5f, 9.5f, 5f)
+            curveTo(11.99f, 5f, 14f, 7.01f, 14f, 9.5f)
+            curveTo(14f, 11.99f, 11.99f, 14f, 9.5f, 14f)
+            close()
+        }
+    }.build()
+
+private val CloseIcon: ImageVector
+    get() = ImageVector.Builder(
+        name = "Close",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(19f, 6.41f)
+            lineTo(17.59f, 5f)
+            lineTo(12f, 10.59f)
+            lineTo(6.41f, 5f)
+            lineTo(5f, 6.41f)
+            lineTo(10.59f, 12f)
+            lineTo(5f, 17.59f)
+            lineTo(6.41f, 19f)
+            lineTo(12f, 13.41f)
+            lineTo(17.59f, 19f)
+            lineTo(19f, 17.59f)
+            lineTo(13.41f, 12f)
+            close()
+        }
+    }.build()
 
 @Composable
 fun ConversationScreen(
     state: ConversationUiState,
+    searchState: SearchUiState,
+    onSearchQueryChanged: (String) -> Unit,
     onBack: () -> Unit,
     onSendMessage: (String, MultipartBody.Part?) -> Unit,
     onlineUsers: Set<String>,
@@ -46,6 +110,8 @@ fun ConversationScreen(
     onEditMessage: (String, String) -> Unit,
     onDeleteMessage: (String) -> Unit,
     onLoadOlderMessages: () -> Unit,
+    onNavigateToMessage: (String) -> Unit,
+    onClearTargetMessage: () -> Unit,
 ) {
 
     when (state) {
@@ -80,7 +146,10 @@ fun ConversationScreen(
                 )
 
                 Button(
-                    onClick = onBack
+                    onClick = {
+                        onSearchQueryChanged("")
+                        onBack()
+                    }
                 ) {
                     Text("Back")
                 }
@@ -92,6 +161,9 @@ fun ConversationScreen(
             ConversationContent(
                 user = state.selectedUser,
                 messages = state.messages,
+                searchState = searchState,
+                targetMessageId = state.targetMessageId,
+                onSearchQueryChanged = onSearchQueryChanged,
                 onBack = onBack,
                 onSendMessage = onSendMessage,
                 onEditMessage = onEditMessage,
@@ -103,6 +175,8 @@ fun ConversationScreen(
                 onLoadOlderMessages = onLoadOlderMessages,
                 isLoadingOlderMessages = state.isLoadingOlderMessages,
                 hasMore = state.hasMore,
+                onNavigateToMessage = onNavigateToMessage,
+                onClearTargetMessage = onClearTargetMessage,
             )
         }
     }
@@ -112,6 +186,9 @@ fun ConversationScreen(
 private fun ConversationContent(
     user: User,
     messages: List<Message>,
+    searchState: SearchUiState,
+    targetMessageId: String?,
+    onSearchQueryChanged: (String) -> Unit,
     onBack: () -> Unit,
     onSendMessage: (String, MultipartBody.Part?) -> Unit,
     onEditMessage: (String, String) -> Unit,
@@ -123,7 +200,13 @@ private fun ConversationContent(
     onLoadOlderMessages: () -> Unit,
     isLoadingOlderMessages: Boolean,
     hasMore: Boolean,
+    onNavigateToMessage: (String) -> Unit,
+    onClearTargetMessage: () -> Unit,
 ) {
+
+    var isSearchActive by remember {
+        mutableStateOf(false)
+    }
 
     var messageText by remember {
         mutableStateOf("")
@@ -134,6 +217,10 @@ private fun ConversationContent(
     }
 
     var editingMessageId by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    var highlightedMessageId by remember {
         mutableStateOf<String?>(null)
     }
 
@@ -179,6 +266,25 @@ private fun ConversationContent(
         }
     }
 
+    // Handle scroll to target message from search navigation.
+    LaunchedEffect(targetMessageId) {
+        val currentTarget = targetMessageId ?: return@LaunchedEffect
+        val index = messages.indexOfFirst { it._id == currentTarget }
+        if (index != -1) {
+            listState.scrollToItem(index)
+            highlightedMessageId = currentTarget
+        }
+        onClearTargetMessage()
+    }
+
+    // Handle auto-clearing message highlight after 2 seconds.
+    LaunchedEffect(highlightedMessageId) {
+        if (highlightedMessageId != null) {
+            delay(2000)
+            highlightedMessageId = null
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -192,6 +298,10 @@ private fun ConversationContent(
 
             TextButton(
                 onClick = {
+                    if (isSearchActive) {
+                        isSearchActive = false
+                        onSearchQueryChanged("")
+                    }
                     typingJob?.cancel()
                     onStopTyping(user._id)
                     onBack()
@@ -204,7 +314,9 @@ private fun ConversationContent(
                 modifier = Modifier.width(8.dp)
             )
 
-            Column {
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
                 Text(
                     text = user.fullName
                 )
@@ -218,76 +330,198 @@ private fun ConversationContent(
                     style = MaterialTheme.typography.bodySmall
                 )
             }
+
+            IconButton(
+                onClick = {
+                    if (isSearchActive) {
+                        isSearchActive = false
+                        onSearchQueryChanged("")
+                    } else {
+                        isSearchActive = true
+                    }
+                }
+            ) {
+                Icon(
+                    imageVector = if (isSearchActive) CloseIcon else SearchIcon,
+                    contentDescription = if (isSearchActive) "Close search" else "Search messages"
+                )
+            }
         }
 
-        HorizontalDivider()
+        if (isSearchActive) {
+            Spacer(
+                modifier = Modifier.height(8.dp)
+            )
 
-        Spacer(
-            modifier = Modifier.height(8.dp)
+            OutlinedTextField(
+                value = searchState.query,
+                onValueChange = { newValue ->
+                    onSearchQueryChanged(newValue)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = {
+                    Text("Search in conversation...")
+                },
+                singleLine = true,
+                leadingIcon = {
+                    Icon(
+                        imageVector = SearchIcon,
+                        contentDescription = null
+                    )
+                },
+                trailingIcon = {
+                    if (searchState.query.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                onSearchQueryChanged("")
+                            }
+                        ) {
+                            Icon(
+                                imageVector = CloseIcon,
+                                contentDescription = "Clear query"
+                            )
+                        }
+                    }
+                }
+            )
+        }
+
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 8.dp)
         )
 
-        if (messages.isEmpty()) {
+        val isSearching = isSearchActive && searchState.query.isNotBlank()
+
+        if (isSearching) {
 
             Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.Center
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
             ) {
-                Text("No messages yet")
+                when {
+                    searchState.isLoading -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
+
+                    searchState.error != null -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = searchState.error,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+
+                    searchState.results.isEmpty() -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "No matching messages found",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(
+                                items = searchState.results,
+                                key = { message -> message._id }
+                            ) { message ->
+                                SearchResultItem(
+                                    message = message,
+                                    selectedUser = user,
+                                    onClick = {
+                                        isSearchActive = false
+                                        onSearchQueryChanged("")
+                                        onNavigateToMessage(message._id)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
         } else {
 
+            if (messages.isEmpty()) {
 
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                if (isLoadingOlderMessages) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            strokeWidth = 2.dp
-                        )
-                    }
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("No messages yet")
                 }
 
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+            } else {
+
+                Column(
+                    modifier = Modifier.weight(1f)
                 ) {
-                    items(
-                        items = messages,
-                        key = { message -> message._id }
-                    ) { message ->
+                    if (isLoadingOlderMessages) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                strokeWidth = 2.dp
+                            )
+                        }
+                    }
 
-                        MessageItem(
-                            message = message,
-                            selectedUser = user,
-                            onEdit = {
-                                typingJob?.cancel()
-                                onStopTyping(user._id)
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(
+                            items = messages,
+                            key = { message -> message._id }
+                        ) { message ->
 
-                                selectedImageUri = null
-                                editingMessageId = message._id
-                                messageText = message.text.orEmpty()
-                            },
-                            onDelete = {
-                                if (editingMessageId == message._id) {
-                                    editingMessageId = null
-                                    messageText = ""
+                            MessageItem(
+                                message = message,
+                                selectedUser = user,
+                                isHighlighted = message._id == highlightedMessageId,
+                                onEdit = {
+                                    typingJob?.cancel()
+                                    onStopTyping(user._id)
+
+                                    selectedImageUri = null
+                                    editingMessageId = message._id
+                                    messageText = message.text.orEmpty()
+                                },
+                                onDelete = {
+                                    if (editingMessageId == message._id) {
+                                        editingMessageId = null
+                                        messageText = ""
+                                    }
+                                    onDeleteMessage(message._id)
                                 }
-                                onDeleteMessage(message._id)
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }
-
         }
 
         Spacer(
@@ -336,6 +570,7 @@ private fun ConversationContent(
                 }
             }
         }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -442,7 +677,77 @@ private fun ConversationContent(
             }
         }
 
+    }
+}
 
+@Composable
+private fun SearchResultItem(
+    message: Message,
+    selectedUser: User,
+    onClick: () -> Unit
+) {
+    val receivedMessage = message.senderId == selectedUser._id
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement =
+            if (receivedMessage) {
+                Arrangement.Start
+            } else {
+                Arrangement.End
+            }
+    ) {
+        Surface(
+            modifier = Modifier.clickable { onClick() },
+            shape = MaterialTheme.shapes.medium,
+            tonalElevation = 2.dp,
+            color = if (receivedMessage) {
+                MaterialTheme.colorScheme.surfaceVariant
+            } else {
+                MaterialTheme.colorScheme.primaryContainer
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(
+                        horizontal = 12.dp,
+                        vertical = 8.dp
+                    )
+                    .widthIn(max = 280.dp)
+            ) {
+                if (!message.image.isNullOrBlank()) {
+                    Text(
+                        text = "📷 Photo",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+
+                    if (!message.text.isNullOrBlank()) {
+                        Spacer(
+                            modifier = Modifier.height(4.dp)
+                        )
+                    }
+                }
+
+                if (!message.text.isNullOrBlank()) {
+                    Text(
+                        text = message.text,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+
+                if (message.edited) {
+                    Spacer(
+                        modifier = Modifier.height(2.dp)
+                    )
+
+                    Text(
+                        text = "edited",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -451,6 +756,7 @@ private fun ConversationContent(
 private fun MessageItem(
     message: Message,
     selectedUser: User,
+    isHighlighted: Boolean = false,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -486,7 +792,8 @@ private fun MessageItem(
                     }
                 ),
                 shape = MaterialTheme.shapes.medium,
-                tonalElevation = 2.dp
+                border = if (isHighlighted) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                tonalElevation = if (isHighlighted) 6.dp else 2.dp
             ) {
 
                 Column(

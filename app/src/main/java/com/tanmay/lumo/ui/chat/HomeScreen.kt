@@ -20,6 +20,7 @@ fun HomeScreen(
 
     val uiState by chatViewModel.uiState.collectAsState()
     val conversationState by chatViewModel.conversationState.collectAsState()
+    val searchState by chatViewModel.searchState.collectAsState()
     val onlineUsers by chatViewModel.onlineUsers.collectAsState()
     val typingUsers by chatViewModel.typingUsers.collectAsState()
 
@@ -31,6 +32,10 @@ fun HomeScreen(
 
         ConversationScreen(
             state = conversationState,
+            searchState = searchState,
+            onSearchQueryChanged = { query ->
+                chatViewModel.onSearchQueryChanged(query)
+            },
             onBack = { chatViewModel.closeConversation() },
             onSendMessage = { text, image ->
                 chatViewModel.sendMessage(
@@ -57,6 +62,12 @@ fun HomeScreen(
             },
             onLoadOlderMessages = {
                 chatViewModel.loadOlderMessages()
+            },
+            onNavigateToMessage = { messageId ->
+                chatViewModel.navigateToMessage(messageId)
+            },
+            onClearTargetMessage = {
+                chatViewModel.clearTargetMessage()
             },
         )
 

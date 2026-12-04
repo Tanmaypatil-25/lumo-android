@@ -14,7 +14,8 @@ sealed class ConversationUiState {
         val messages: List<Message>,
         val hasMore: Boolean,
         val nextCursor: String? = null,
-        val isLoadingOlderMessages: Boolean = false
+        val isLoadingOlderMessages: Boolean = false,
+        val targetMessageId: String? = null
     ) : ConversationUiState()
 
     data class Error(

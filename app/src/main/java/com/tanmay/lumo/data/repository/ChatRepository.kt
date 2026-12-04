@@ -10,6 +10,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MultipartBody
 import com.tanmay.lumo.data.model.EditMessageRequest
 import com.tanmay.lumo.data.model.EditMessageResponse
+import com.tanmay.lumo.data.model.SearchMessagesResponse
 
 class ChatRepository(
     private val apiService: ApiService
@@ -29,6 +30,17 @@ class ChatRepository(
             userId = userId,
             limit = limit,
             before = before
+        )
+    }
+
+    suspend fun searchMessages(
+        userId: String,
+        query: String
+    ): Response<SearchMessagesResponse> {
+
+        return apiService.searchMessages(
+            userId = userId,
+            query = query
         )
     }
 
