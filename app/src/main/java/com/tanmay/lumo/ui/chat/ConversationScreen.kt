@@ -247,6 +247,10 @@ private fun ConversationContent(
         mutableStateOf<String?>(null)
     }
 
+    var isDetailsSheetOpen by remember {
+        mutableStateOf(false)
+    }
+
     val imagePickerLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.PickVisualMedia()
@@ -339,32 +343,39 @@ private fun ConversationContent(
                 modifier = Modifier.width(8.dp)
             )
 
-            UserAvatar(
-                profilePicUrl = user.profilePic,
-                fullName = user.fullName,
-                size = 40.dp,
-                textStyle = MaterialTheme.typography.titleSmall
-            )
-
-            Spacer(
-                modifier = Modifier.width(12.dp)
-            )
-
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = user.fullName
-                )
-
-                Text(
-                    text = when {
-                        isTyping -> "Typing..."
-                        isOnline -> "Online"
-                        else -> "Offline"
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable {
+                        isDetailsSheetOpen = true
                     },
-                    style = MaterialTheme.typography.bodySmall
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                UserAvatar(
+                    profilePicUrl = user.profilePic,
+                    fullName = user.fullName,
+                    size = 40.dp,
+                    textStyle = MaterialTheme.typography.titleSmall
                 )
+
+                Spacer(
+                    modifier = Modifier.width(12.dp)
+                )
+
+                Column {
+                    Text(
+                        text = user.fullName
+                    )
+
+                    Text(
+                        text = when {
+                            isTyping -> "Typing..."
+                            isOnline -> "Online"
+                            else -> "Offline"
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
 
             IconButton(
@@ -757,6 +768,20 @@ private fun ConversationContent(
                     ) {
                         Text("Cancel")
                     }
+                }
+            )
+        }
+
+        if (isDetailsSheetOpen) {
+            ConversationDetailsSheet(
+                user = user,
+                messages = messages,
+                isOnline = isOnline,
+                onImageClick = { imageUrl ->
+                    activeImageViewerUrl = imageUrl
+                },
+                onDismiss = {
+                    isDetailsSheetOpen = false
                 }
             )
         }
