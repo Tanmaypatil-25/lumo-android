@@ -78,11 +78,17 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val currentUser by authViewModel.currentUser.collectAsState()
+
                 if (isLoggedIn) {
                     HomeScreen(
                         chatViewModel = chatViewModel,
+                        currentUser = currentUser,
                         onLogout = {
                             authViewModel.logout()
+                        },
+                        onUpdateCurrentUser = { updatedUser ->
+                            authViewModel.updateCurrentUser(updatedUser)
                         }
                     )
                 } else {

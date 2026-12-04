@@ -10,12 +10,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.tanmay.lumo.data.model.User
-import okhttp3.MultipartBody
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tanmay.lumo.ui.profile.ProfileScreen
+import com.tanmay.lumo.ui.profile.ProfileViewModel
 
 @Composable
 fun HomeScreen(
     chatViewModel: ChatViewModel,
-    onLogout: () -> Unit
+    currentUser: User?,
+    onLogout: () -> Unit,
+    onUpdateCurrentUser: (User) -> Unit
 ) {
 
     val uiState by chatViewModel.uiState.collectAsState()
@@ -24,8 +28,24 @@ fun HomeScreen(
     val onlineUsers by chatViewModel.onlineUsers.collectAsState()
     val typingUsers by chatViewModel.typingUsers.collectAsState()
 
+    var isProfileOpen by remember { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
         chatViewModel.getUsers()
+    }
+
+    if (isProfileOpen && currentUser != null) {
+        val profileViewModel: ProfileViewModel = viewModel()
+        ProfileScreen(
+            profileViewModel = profileViewModel,
+            currentUser = currentUser,
+            onBack = { isProfileOpen = false },
+            onSaveSuccess = { updatedUser ->
+                onUpdateCurrentUser(updatedUser)
+                isProfileOpen = false
+            }
+        )
+        return
     }
 
     if (conversationState !is ConversationUiState.Idle) {
@@ -92,10 +112,20 @@ fun HomeScreen(
                 style = MaterialTheme.typography.headlineMedium
             )
 
-            TextButton(
-                onClick = onLogout
+            Row(
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Logout")
+                TextButton(
+                    onClick = { isProfileOpen = true }
+                ) {
+                    Text("Edit Profile")
+                }
+
+                TextButton(
+                    onClick = onLogout
+                ) {
+                    Text("Logout")
+                }
             }
         }
 
