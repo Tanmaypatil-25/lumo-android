@@ -11,9 +11,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
+import com.tanmay.lumo.data.model.Message
 import com.tanmay.lumo.data.model.User
 import com.tanmay.lumo.data.remote.SocketManager
 import okhttp3.MultipartBody
+
+data class CachedConversation(
+    val user: User,
+    val messages: List<Message>,
+    val hasMore: Boolean,
+    val nextCursor: String?,
+    val lastAccessedTime: Long = System.currentTimeMillis()
+)
 
 class ChatViewModel : ViewModel() {
 
@@ -62,6 +71,47 @@ class ChatViewModel : ViewModel() {
     private var cachedUnseenMessages: Map<String, Int> = emptyMap()
     private var isFetchingUsers = false
     private var getUsersJob: Job? = null
+
+    private val cachedConversations = LinkedHashMap<String, CachedConversation>(16, 0.75f, true)
+
+    private fun updateConversationCacheAndState(
+        targetUser: User,
+        messages: List<Message>,
+        hasMore: Boolean,
+        nextCursor: String?
+    ) {
+        val entry = CachedConversation(
+            user = targetUser,
+            messages = messages,
+            hasMore = hasMore,
+            nextCursor = nextCursor,
+            lastAccessedTime = System.currentTimeMillis()
+        )
+        cachedConversations[targetUser._id] = entry
+        trimConversationCache()
+
+        val activeState = _conversationState.value
+        if (activeState is ConversationUiState.Success && activeState.selectedUser._id == targetUser._id) {
+            _conversationState.value = activeState.copy(
+                selectedUser = targetUser,
+                messages = messages,
+                hasMore = hasMore,
+                nextCursor = nextCursor
+            )
+        }
+    }
+
+    private fun trimConversationCache() {
+        val activeUserId = (_conversationState.value as? ConversationUiState.Success)?.selectedUser?._id
+        while (cachedConversations.size > 10) {
+            val evictKey = cachedConversations.entries.firstOrNull { it.key != activeUserId }?.key
+            if (evictKey != null) {
+                cachedConversations.remove(evictKey)
+            } else {
+                break
+            }
+        }
+    }
 
     private val _searchState = MutableStateFlow(SearchUiState())
 
@@ -243,87 +293,89 @@ class ChatViewModel : ViewModel() {
 
     fun clearUserCache() {
         usersGeneration++
+        conversationGeneration++
         getUsersJob?.cancel()
         getUsersJob = null
         isFetchingUsers = false
         cachedUsers = null
         cachedUnseenMessages = emptyMap()
+        cachedConversations.clear()
         _uiState.value = ChatUiState.Idle
+        _conversationState.value = ConversationUiState.Idle
     }
 
     fun selectUser(user: User) {
-
         lastSelectedUser = user
         conversationGeneration++
         isLoadingOlderMessages = false
         isNavigatingToMessage = false
         resetSearchState()
 
-        viewModelScope.launch {
+        cachedUnseenMessages = cachedUnseenMessages - user._id
+        if (cachedUsers != null) {
+            _uiState.value = ChatUiState.Success(
+                users = cachedUsers!!,
+                unseenMessages = cachedUnseenMessages
+            )
+        } else {
+            val currentUsersState = _uiState.value
+            if (currentUsersState is ChatUiState.Success) {
+                _uiState.value = currentUsersState.copy(
+                    unseenMessages = cachedUnseenMessages
+                )
+            }
+        }
 
-            _conversationState.value =
-                ConversationUiState.Loading
+        val cached = cachedConversations[user._id]
+        if (cached != null) {
+            updateConversationCacheAndState(
+                targetUser = cached.user,
+                messages = cached.messages,
+                hasMore = cached.hasMore,
+                nextCursor = cached.nextCursor
+            )
+            return
+        }
+
+        val requestGeneration = conversationGeneration
+        val targetUserId = user._id
+
+        viewModelScope.launch {
+            _conversationState.value = ConversationUiState.Loading
 
             try {
-
-                val response =
-                    repository.getMessages(user._id)
+                val response = repository.getMessages(targetUserId)
 
                 if (response.isSuccessful) {
-
                     val body = response.body()
 
                     if (body != null) {
-
-                        _conversationState.value =
-                            ConversationUiState.Success(
-                                selectedUser = user,
-                                messages = body.messages,
-                                hasMore = body.hasMore,
-                                nextCursor = body.nextCursor
-                            )
-
-                        cachedUnseenMessages = cachedUnseenMessages - user._id
-                        if (cachedUsers != null) {
-                            _uiState.value = ChatUiState.Success(
-                                users = cachedUsers!!,
-                                unseenMessages = cachedUnseenMessages
-                            )
-                        } else {
-                            val currentUsersState = _uiState.value
-                            if (currentUsersState is ChatUiState.Success) {
-                                _uiState.value = currentUsersState.copy(
-                                    unseenMessages = cachedUnseenMessages
-                                )
-                            }
-                        }
-
-                    } else {
-
-                        _conversationState.value =
-                            ConversationUiState.Error(
-                                message = "Empty response from server",
-                                selectedUser = user
-                            )
-                    }
-
-                } else {
-
-                    _conversationState.value =
-                        ConversationUiState.Error(
-                            message = "Failed to load messages",
+                        updateConversationCacheAndState(
+                            targetUser = user,
+                            messages = body.messages,
+                            hasMore = body.hasMore,
+                            nextCursor = body.nextCursor
+                        )
+                    } else if (requestGeneration == conversationGeneration) {
+                        _conversationState.value = ConversationUiState.Error(
+                            message = "Empty response from server",
                             selectedUser = user
                         )
-                }
-
-            } catch (e: Exception) {
-
-                _conversationState.value =
-                    ConversationUiState.Error(
-                        message = e.message
-                            ?: "Something went wrong",
+                    }
+                } else if (requestGeneration == conversationGeneration) {
+                    _conversationState.value = ConversationUiState.Error(
+                        message = "Failed to load messages",
                         selectedUser = user
                     )
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (requestGeneration == conversationGeneration) {
+                    _conversationState.value = ConversationUiState.Error(
+                        message = e.message ?: "Something went wrong",
+                        selectedUser = user
+                    )
+                }
             }
         }
     }
@@ -342,7 +394,8 @@ class ChatViewModel : ViewModel() {
         if (!currentState.hasMore) return
         if (isLoadingOlderMessages) return
 
-        val userId = currentState.selectedUser._id
+        val targetUser = currentState.selectedUser
+        val userId = targetUser._id
         val cursor = currentState.nextCursor ?: return
         val requestGeneration = conversationGeneration
 
@@ -362,39 +415,30 @@ class ChatViewModel : ViewModel() {
                 if (response.isSuccessful) {
                     val body = response.body() ?: return@launch
 
-                    val latestState = _conversationState.value
+                    val existingMessages = cachedConversations[userId]?.messages
+                        ?: (_conversationState.value as? ConversationUiState.Success)?.messages
+                        ?: emptyList()
 
-                    if (
-                        requestGeneration != conversationGeneration ||
-                        latestState !is ConversationUiState.Success ||
-                        latestState.selectedUser._id != userId
-                    ) {
-                        return@launch
-                    }
+                    val existingIds = existingMessages.map { it._id }.toSet()
+                    val olderMessages = body.messages.filter { it._id !in existingIds }
+                    val mergedMessages = olderMessages + existingMessages
 
-                    val existingIds = latestState.messages
-                        .map { it._id }
-                        .toSet()
-
-                    val olderMessages = body.messages.filter {
-                        it._id !in existingIds
-                    }
-
-                    _conversationState.value = latestState.copy(
-                        messages = olderMessages + latestState.messages,
+                    updateConversationCacheAndState(
+                        targetUser = targetUser,
+                        messages = mergedMessages,
                         hasMore = body.hasMore,
                         nextCursor = body.nextCursor
                     )
                 }
             } catch (e: Exception) {
-                // Keep existing messages; allow retry later.
+                if (e is CancellationException) throw e
             } finally {
                 if (requestGeneration == conversationGeneration) {
                     isLoadingOlderMessages = false
 
                     val latestState = _conversationState.value
 
-                    if (latestState is ConversationUiState.Success) {
+                    if (latestState is ConversationUiState.Success && latestState.selectedUser._id == userId) {
                         _conversationState.value = latestState.copy(
                             isLoadingOlderMessages = false
                         )
@@ -575,26 +619,37 @@ class ChatViewModel : ViewModel() {
                         return@launch
                     }
 
-                    val existingIds = stateAfterResponse.messages
-                        .map { it._id }
-                        .toSet()
+                    val existingMessages = cachedConversations[userId]?.messages
+                        ?: (_conversationState.value as? ConversationUiState.Success)?.messages
+                        ?: emptyList()
+
+                    val existingIds = existingMessages.map { it._id }.toSet()
 
                     val newOlderMessages = body.messages.filter {
                         it._id !in existingIds
                     }
 
-                    val updatedMessages = newOlderMessages + stateAfterResponse.messages
+                    val updatedMessages = newOlderMessages + existingMessages
                     currentHasMore = body.hasMore
                     currentCursor = body.nextCursor
 
                     val targetFound = updatedMessages.any { it._id == messageId }
 
-                    _conversationState.value = stateAfterResponse.copy(
+                    updateConversationCacheAndState(
+                        targetUser = stateAfterResponse.selectedUser,
                         messages = updatedMessages,
                         hasMore = currentHasMore,
-                        nextCursor = currentCursor,
-                        targetMessageId = if (targetFound) messageId else null
+                        nextCursor = currentCursor
                     )
+
+                    if (requestGeneration == conversationGeneration) {
+                        val latestState = _conversationState.value
+                        if (latestState is ConversationUiState.Success && latestState.selectedUser._id == userId) {
+                            _conversationState.value = latestState.copy(
+                                targetMessageId = if (targetFound) messageId else null
+                            )
+                        }
+                    }
 
                     if (targetFound) {
                         break
@@ -636,14 +691,17 @@ class ChatViewModel : ViewModel() {
             return false
         }
 
+        val targetUser = currentState.selectedUser
+        val userId = targetUser._id
         val trimmedText = text.trim()
+
         if (trimmedText.isBlank() && image == null) {
             return false
         }
 
         return try {
             val response = repository.sendMessage(
-                userId = currentState.selectedUser._id,
+                userId = userId,
                 text = trimmedText,
                 image = image
             )
@@ -651,13 +709,22 @@ class ChatViewModel : ViewModel() {
             if (response.isSuccessful) {
                 val body = response.body()
                 if (body != null) {
-                    val latestState = _conversationState.value
-                    if (latestState is ConversationUiState.Success) {
-                        val updatedMessages = latestState.messages + body.newMessage
-                        _conversationState.value = latestState.copy(
-                            messages = updatedMessages
-                        )
-                    }
+                    val existingMessages = cachedConversations[userId]?.messages
+                        ?: (_conversationState.value as? ConversationUiState.Success)?.messages
+                        ?: emptyList()
+
+                    val alreadyExists = existingMessages.any { it._id == body.newMessage._id }
+                    val updatedMessages = if (alreadyExists) existingMessages else existingMessages + body.newMessage
+
+                    val existingHasMore = cachedConversations[userId]?.hasMore ?: currentState.hasMore
+                    val existingNextCursor = cachedConversations[userId]?.nextCursor ?: currentState.nextCursor
+
+                    updateConversationCacheAndState(
+                        targetUser = targetUser,
+                        messages = updatedMessages,
+                        hasMore = existingHasMore,
+                        nextCursor = existingNextCursor
+                    )
                     true
                 } else {
                     false
@@ -684,24 +751,32 @@ class ChatViewModel : ViewModel() {
             return false
         }
 
+        val targetUser = currentState.selectedUser
+        val userId = targetUser._id
+
         return try {
             val response = repository.editMessage(messageId = messageId, text = trimmedText)
 
             if (response.isSuccessful) {
                 val updatedMessage = response.body()?.updatedMessage ?: return false
 
-                val latestState = _conversationState.value
-                if (latestState is ConversationUiState.Success) {
-                    _conversationState.value = latestState.copy(
-                        messages = latestState.messages.map { message ->
-                            if (message._id == updatedMessage._id) {
-                                updatedMessage
-                            } else {
-                                message
-                            }
-                        }
-                    )
+                val existingMessages = cachedConversations[userId]?.messages
+                    ?: (_conversationState.value as? ConversationUiState.Success)?.messages
+                    ?: emptyList()
+
+                val updatedList = existingMessages.map { message ->
+                    if (message._id == updatedMessage._id) updatedMessage else message
                 }
+
+                val existingHasMore = cachedConversations[userId]?.hasMore ?: currentState.hasMore
+                val existingNextCursor = cachedConversations[userId]?.nextCursor ?: currentState.nextCursor
+
+                updateConversationCacheAndState(
+                    targetUser = targetUser,
+                    messages = updatedList,
+                    hasMore = existingHasMore,
+                    nextCursor = existingNextCursor
+                )
                 true
             } else {
                 false
@@ -720,21 +795,32 @@ class ChatViewModel : ViewModel() {
             return
         }
 
+        val targetUser = currentState.selectedUser
+        val userId = targetUser._id
+
         viewModelScope.launch {
             try {
                 val response = repository.deleteMessage(messageId)
 
                 if (response.isSuccessful) {
-                    val latestState = _conversationState.value
-                    if (latestState is ConversationUiState.Success) {
-                        _conversationState.value = latestState.copy(
-                            messages = latestState.messages.filter { it._id != messageId }
-                        )
-                    }
+                    val existingMessages = cachedConversations[userId]?.messages
+                        ?: (_conversationState.value as? ConversationUiState.Success)?.messages
+                        ?: emptyList()
+
+                    val updatedList = existingMessages.filter { it._id != messageId }
+
+                    val existingHasMore = cachedConversations[userId]?.hasMore ?: currentState.hasMore
+                    val existingNextCursor = cachedConversations[userId]?.nextCursor ?: currentState.nextCursor
+
+                    updateConversationCacheAndState(
+                        targetUser = targetUser,
+                        messages = updatedList,
+                        hasMore = existingHasMore,
+                        nextCursor = existingNextCursor
+                    )
                 }
             } catch (e: Exception) {
-                // Proper error handling will be added
-                // during the stability pass.
+                if (e is CancellationException) throw e
             }
         }
     }
