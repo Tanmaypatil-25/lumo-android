@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import com.tanmay.lumo.ui.common.ImageViewerDialog
+import com.tanmay.lumo.util.NetworkObserver
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -222,7 +223,12 @@ fun ProfileScreen(
             )
 
             Button(
-                onClick = { profileViewModel.updateProfile() },
+                onClick = {
+                    val networkObserver = NetworkObserver.getInstance(context)
+                    if (networkObserver.checkConnection()) {
+                        profileViewModel.updateProfile()
+                    }
+                },
                 enabled = !state.isLoading && state.fullName.isNotBlank(),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -608,7 +614,12 @@ fun ProfileScreen(
             }
 
             Button(
-                onClick = { profileViewModel.updateProfile() },
+                onClick = {
+                    val networkObserver = NetworkObserver.getInstance(context)
+                    if (networkObserver.checkConnection()) {
+                        profileViewModel.updateProfile()
+                    }
+                },
                 enabled = !state.isLoading && state.fullName.isNotBlank(),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(

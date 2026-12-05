@@ -23,6 +23,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import com.tanmay.lumo.data.model.User
+import androidx.compose.ui.platform.LocalContext
+import com.tanmay.lumo.util.NetworkObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tanmay.lumo.ui.common.UserAvatar
 import com.tanmay.lumo.ui.profile.ProfileScreen
@@ -273,6 +275,7 @@ fun HomeScreen(
     val onlineUsers by chatViewModel.onlineUsers.collectAsState()
     val typingUsers by chatViewModel.typingUsers.collectAsState()
 
+    val context = LocalContext.current
     var isProfileOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var isMenuOpen by remember { mutableStateOf(false) }
@@ -599,7 +602,10 @@ fun HomeScreen(
                                 unseenCount = state.unseenMessages[user._id] ?: 0,
                                 isOnline = user._id in onlineUsers,
                                 onClick = {
-                                    chatViewModel.selectUser(user)
+                                    val networkObserver = NetworkObserver.getInstance(context)
+                                    if (networkObserver.checkConnection()) {
+                                        chatViewModel.selectUser(user)
+                                    }
                                 }
                             )
                         }

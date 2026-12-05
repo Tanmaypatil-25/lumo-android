@@ -25,6 +25,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import com.tanmay.lumo.util.NetworkObserver
 
 private val LumoMarkIcon: ImageVector
     get() = ImageVector.Builder(
@@ -306,6 +308,7 @@ fun SignupScreen(
     onLoginClick: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
 
     var fullName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
@@ -767,12 +770,15 @@ fun SignupScreen(
 
                             Button(
                                 onClick = {
-                                    viewModel.signup(
-                                        fullName = fullName,
-                                        email = email,
-                                        password = password,
-                                        bio = bio
-                                    )
+                                    val networkObserver = NetworkObserver.getInstance(context)
+                                    if (networkObserver.checkConnection()) {
+                                        viewModel.signup(
+                                            fullName = fullName,
+                                            email = email,
+                                            password = password,
+                                            bio = bio
+                                        )
+                                    }
                                 },
                                 enabled = uiState !is AuthUiState.Loading,
                                 shape = RoundedCornerShape(14.dp),

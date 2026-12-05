@@ -19,6 +19,7 @@ import com.tanmay.lumo.ui.common.ImageViewerDialog
 import com.tanmay.lumo.ui.common.UserAvatar
 import com.tanmay.lumo.util.ImageValidationResult
 import com.tanmay.lumo.util.ProfileImageUtil
+import com.tanmay.lumo.util.NetworkObserver
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.content.MediaType
 import androidx.compose.foundation.content.ReceiveContentListener
@@ -1088,6 +1089,11 @@ private fun ConversationContent(
                             isSubmitting = true
                             scope.launch {
                                 try {
+                                    val networkObserver = NetworkObserver.getInstance(context)
+                                    if (!networkObserver.checkConnection()) {
+                                        return@launch
+                                    }
+
                                     val success = onEditMessage(messageId, messageText.trim())
                                     if (success) {
                                         editingMessageId = null
@@ -1163,6 +1169,11 @@ private fun ConversationContent(
 
                                 scope.launch {
                                     try {
+                                        val networkObserver = NetworkObserver.getInstance(context)
+                                        if (!networkObserver.checkConnection()) {
+                                            return@launch
+                                        }
+
                                         val imagePart = imageUriToUpload?.let { uri ->
                                             uriToMultipart(context = context, uri = uri)
                                         }

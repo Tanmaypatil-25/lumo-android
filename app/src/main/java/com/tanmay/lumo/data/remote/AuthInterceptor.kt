@@ -1,8 +1,6 @@
 package com.tanmay.lumo.data.remote
 
 import com.tanmay.lumo.data.local.SessionManager
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.Response
 
@@ -12,9 +10,7 @@ class AuthInterceptor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
 
-        val token = runBlocking {
-            sessionManager.token.first()
-        }
+        val token = sessionManager.getCachedToken()
 
         val requestBuilder = chain.request()
             .newBuilder()

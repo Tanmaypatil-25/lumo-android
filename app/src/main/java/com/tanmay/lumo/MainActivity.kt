@@ -23,6 +23,8 @@ import com.tanmay.lumo.ui.chat.ChatViewModel
 import com.tanmay.lumo.ui.chat.HomeScreen
 import com.tanmay.lumo.data.remote.SocketManager
 import com.tanmay.lumo.BuildConfig
+import com.tanmay.lumo.util.NetworkObserver
+import com.tanmay.lumo.ui.common.NoInternetScreen
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
@@ -93,9 +95,18 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val networkObserver = remember { NetworkObserver.getInstance(applicationContext) }
+                val isOnline by networkObserver.isOnline.collectAsState()
+
                 val currentUser by authViewModel.currentUser.collectAsState()
 
-                if (isLoggedIn) {
+                if (!isOnline) {
+                    NoInternetScreen(
+                        onRetry = {
+                            networkObserver.checkConnection()
+                        }
+                    )
+                } else if (isLoggedIn) {
                     HomeScreen(
                         chatViewModel = chatViewModel,
                         currentUser = currentUser,
