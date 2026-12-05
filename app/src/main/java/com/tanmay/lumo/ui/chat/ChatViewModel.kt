@@ -56,6 +56,12 @@ class ChatViewModel : ViewModel() {
     private var lastSelectedUser: User? = null
 
     private var conversationGeneration = 0
+    private var usersGeneration = 0
+
+    private var cachedUsers: List<User>? = null
+    private var cachedUnseenMessages: Map<String, Int> = emptyMap()
+    private var isFetchingUsers = false
+    private var getUsersJob: Job? = null
 
     private val _searchState = MutableStateFlow(SearchUiState())
 
@@ -95,18 +101,22 @@ class ChatViewModel : ViewModel() {
 
             } else {
 
-                val currentUsersState = _uiState.value
+                val currentCount = cachedUnseenMessages[message.senderId] ?: 0
+                val newCount = currentCount + 1
+                cachedUnseenMessages = cachedUnseenMessages + (message.senderId to newCount)
 
-                if (currentUsersState is ChatUiState.Success) {
-
-                    val currentCount =
-                        currentUsersState.unseenMessages[message.senderId] ?: 0
-
-                    _uiState.value = currentUsersState.copy(
-                        unseenMessages =
-                            currentUsersState.unseenMessages +
-                                    (message.senderId to currentCount + 1)
+                if (cachedUsers != null) {
+                    _uiState.value = ChatUiState.Success(
+                        users = cachedUsers!!,
+                        unseenMessages = cachedUnseenMessages
                     )
+                } else {
+                    val currentUsersState = _uiState.value
+                    if (currentUsersState is ChatUiState.Success) {
+                        _uiState.value = currentUsersState.copy(
+                            unseenMessages = cachedUnseenMessages
+                        )
+                    }
                 }
             }
         }
@@ -178,55 +188,67 @@ class ChatViewModel : ViewModel() {
     }
 
     fun getUsers() {
+        if (isFetchingUsers) return
 
-        viewModelScope.launch {
+        isFetchingUsers = true
+        val requestGeneration = ++usersGeneration
 
-            _uiState.value =
-                ChatUiState.Loading
+        if (cachedUsers != null) {
+            _uiState.value = ChatUiState.Success(
+                users = cachedUsers!!,
+                unseenMessages = cachedUnseenMessages
+            )
+        } else {
+            _uiState.value = ChatUiState.Loading
+        }
 
+        getUsersJob = viewModelScope.launch {
             try {
+                val response = repository.getUsers()
 
-                val response =
-                    repository.getUsers()
-
-                if (response.isSuccessful) {
-
-                    val body = response.body()
-
-                    if (body != null) {
-
-                        _uiState.value =
-                            ChatUiState.Success(
-                                users = body.users,
-                                unseenMessages =
-                                    body.unseenMessages
-                            )
-
-                    } else {
-
-                        _uiState.value =
-                            ChatUiState.Error(
-                                "Empty response from server"
-                            )
-                    }
-
-                } else {
-
-                    _uiState.value =
-                        ChatUiState.Error(
-                            "Failed to load users"
-                        )
+                if (requestGeneration != usersGeneration) {
+                    return@launch
                 }
 
-            } catch (e: Exception) {
+                if (response.isSuccessful) {
+                    val body = response.body()
+                    if (body != null) {
+                        cachedUsers = body.users
+                        cachedUnseenMessages = body.unseenMessages
 
-                _uiState.value =
-                    ChatUiState.Error(
-                        e.message
-                            ?: "Something went wrong"
+                        _uiState.value = ChatUiState.Success(
+                            users = body.users,
+                            unseenMessages = body.unseenMessages
+                        )
+                    } else if (cachedUsers == null) {
+                        _uiState.value = ChatUiState.Error("Empty response from server")
+                    }
+                } else if (cachedUsers == null) {
+                    _uiState.value = ChatUiState.Error("Failed to load users")
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (requestGeneration == usersGeneration && cachedUsers == null) {
+                    _uiState.value = ChatUiState.Error(
+                        e.message ?: "Something went wrong"
                     )
+                }
+            } finally {
+                if (requestGeneration == usersGeneration) {
+                    isFetchingUsers = false
+                }
             }
         }
+    }
+
+    fun clearUserCache() {
+        usersGeneration++
+        getUsersJob?.cancel()
+        getUsersJob = null
+        isFetchingUsers = false
+        cachedUsers = null
+        cachedUnseenMessages = emptyMap()
+        _uiState.value = ChatUiState.Idle
     }
 
     fun selectUser(user: User) {
@@ -261,13 +283,19 @@ class ChatViewModel : ViewModel() {
                                 nextCursor = body.nextCursor
                             )
 
-                        val currentUsersState = _uiState.value
-
-                        if (currentUsersState is ChatUiState.Success) {
-                            _uiState.value = currentUsersState.copy(
-                                unseenMessages =
-                                    currentUsersState.unseenMessages - user._id
+                        cachedUnseenMessages = cachedUnseenMessages - user._id
+                        if (cachedUsers != null) {
+                            _uiState.value = ChatUiState.Success(
+                                users = cachedUsers!!,
+                                unseenMessages = cachedUnseenMessages
                             )
+                        } else {
+                            val currentUsersState = _uiState.value
+                            if (currentUsersState is ChatUiState.Success) {
+                                _uiState.value = currentUsersState.copy(
+                                    unseenMessages = cachedUnseenMessages
+                                )
+                            }
                         }
 
                     } else {

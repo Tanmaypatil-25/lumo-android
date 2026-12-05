@@ -442,6 +442,7 @@ fun HomeScreen(
                         },
                         onClick = {
                             isMenuOpen = false
+                            chatViewModel.clearUserCache()
                             onLogout()
                         }
                     )
