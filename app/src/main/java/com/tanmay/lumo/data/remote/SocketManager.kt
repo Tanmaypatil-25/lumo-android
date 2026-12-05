@@ -18,7 +18,7 @@ object SocketManager {
 
     private var onMessageSeenListener: ((String) -> Unit)? = null
 
-    private var onMessageEditedListener: ((String, String, Boolean) -> Unit)? = null
+    private var onMessageEditedListener: ((String, String, Boolean, String?) -> Unit)? = null
 
     fun setOnMessageSeenListener(
         listener: (String) -> Unit
@@ -27,7 +27,7 @@ object SocketManager {
     }
 
     fun setOnMessageEditedListener(
-        listener: (String, String, Boolean) -> Unit
+        listener: (String, String, Boolean, String?) -> Unit
     ) {
         onMessageEditedListener = listener
     }
@@ -157,13 +157,19 @@ object SocketManager {
                         val messageId = data.getString("messageId")
                         val text = data.getString("text")
                         val edited = data.optBoolean("edited", true)
+                        val updatedAt = if (data.has("updatedAt") && !data.isNull("updatedAt")) {
+                            data.getString("updatedAt")
+                        } else {
+                            null
+                        }
 
                         Log.d(TAG, "Message edited: $messageId")
 
                         onMessageEditedListener?.invoke(
                             messageId,
                             text,
-                            edited
+                            edited,
+                            updatedAt
                         )
                     }
                 } catch (e: Exception) {

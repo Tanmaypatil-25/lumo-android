@@ -14,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import com.tanmay.lumo.data.model.Message
 import com.tanmay.lumo.data.model.User
 import com.tanmay.lumo.data.remote.SocketManager
+import java.util.concurrent.atomic.AtomicLong
 import okhttp3.MultipartBody
 
 data class CachedConversation(
@@ -22,10 +23,13 @@ data class CachedConversation(
     val hasMore: Boolean,
     val nextCursor: String?,
     val isPaginated: Boolean = false,
-    val lastAccessedTime: Long = System.currentTimeMillis()
+    val lastAccessedTime: Long = System.currentTimeMillis(),
+    val cacheInstanceId: Long = 0L
 )
 
 class ChatViewModel : ViewModel() {
+
+    private val cacheIdGenerator = AtomicLong(0L)
 
     private val repository = ChatRepository(
         RetrofitClient.api
@@ -113,10 +117,12 @@ class ChatViewModel : ViewModel() {
         messages: List<Message>,
         hasMore: Boolean,
         nextCursor: String?,
-        isPaginated: Boolean = false
+        isPaginated: Boolean = false,
+        existingCacheInstanceId: Long? = null
     ) {
         val existingEntry = cachedConversations[targetUser._id]
         val finalIsPaginated = isPaginated || (existingEntry?.isPaginated == true)
+        val finalCacheInstanceId = existingCacheInstanceId ?: existingEntry?.cacheInstanceId ?: cacheIdGenerator.incrementAndGet()
 
         val entry = CachedConversation(
             user = targetUser,
@@ -124,7 +130,8 @@ class ChatViewModel : ViewModel() {
             hasMore = hasMore,
             nextCursor = nextCursor,
             isPaginated = finalIsPaginated,
-            lastAccessedTime = System.currentTimeMillis()
+            lastAccessedTime = System.currentTimeMillis(),
+            cacheInstanceId = finalCacheInstanceId
         )
         cachedConversations[targetUser._id] = entry
         trimConversationCache()
@@ -191,7 +198,7 @@ class ChatViewModel : ViewModel() {
         activeRefreshGenerations[targetUserId] = currentRefreshGen
 
         val requestUsersGen = usersGeneration
-        val requestConvGen = conversationGeneration
+        val capturedCacheInstanceId = cachedConversations[targetUserId]?.cacheInstanceId
 
         viewModelScope.launch {
             try {
@@ -210,7 +217,7 @@ class ChatViewModel : ViewModel() {
                             freshHasMore = body.hasMore,
                             freshNextCursor = body.nextCursor,
                             requestUsersGen = requestUsersGen,
-                            requestConvGen = requestConvGen
+                            capturedCacheInstanceId = capturedCacheInstanceId
                         )
                     }
                 }
@@ -230,90 +237,106 @@ class ChatViewModel : ViewModel() {
         freshHasMore: Boolean,
         freshNextCursor: String?,
         requestUsersGen: Int,
-        requestConvGen: Int
+        capturedCacheInstanceId: Long?
     ) {
-        if (requestUsersGen != usersGeneration) return
+        synchronized(sessionLock) {
+            if (requestUsersGen != usersGeneration) return
 
-        val userId = targetUser._id
-        val existingCached = cachedConversations[userId]
-        val existingMessages = existingCached?.messages
-            ?: (_conversationState.value as? ConversationUiState.Success)?.messages
-            ?: emptyList()
+            val userId = targetUser._id
+            val existingCached = cachedConversations[userId]
+            val activeState = _conversationState.value
+            val isActiveConversation = activeState is ConversationUiState.Success && activeState.selectedUser._id == userId
 
-        val isDeepPaginated = existingCached?.isPaginated == true
+            if (existingCached == null && !isActiveConversation) {
+                return
+            }
 
-        if (existingMessages.isEmpty()) {
-            val nonDeletedFresh = freshMessages.filter { !isMessageDeleted(userId, it._id) }
+            if (
+                existingCached != null &&
+                existingCached.cacheInstanceId != capturedCacheInstanceId
+            ) {
+                return
+            }
+
+            val existingMessages = existingCached?.messages ?: (activeState as ConversationUiState.Success).messages
+
+            val isDeepPaginated = existingCached?.isPaginated == true
+
+            if (existingMessages.isEmpty()) {
+                val nonDeletedFresh = freshMessages.filter { !isMessageDeleted(userId, it._id) }
+                updateConversationCacheAndState(
+                    targetUser = targetUser,
+                    messages = nonDeletedFresh,
+                    hasMore = freshHasMore,
+                    nextCursor = freshNextCursor,
+                    isPaginated = false,
+                    existingCacheInstanceId = existingCached?.cacheInstanceId
+                )
+                return
+            }
+
+            val messageMap = existingMessages
+                .filter { !isMessageDeleted(userId, it._id) }
+                .associateBy { it._id }
+                .toMutableMap()
+
+            freshMessages.forEach { freshMsg ->
+                if (!isMessageDeleted(userId, freshMsg._id)) {
+                    val existing = messageMap[freshMsg._id]
+                    val localEdited = localEditedMessages[freshMsg._id]
+
+                    val finalMessage = when {
+                        localEdited != null -> {
+                            val isServerReflectingEdit = freshMsg.edited && freshMsg.text == localEdited.text
+                            val isStrictlyNewerRemoteEdit = freshMsg.edited && freshMsg.updatedAt > localEdited.updatedAt && freshMsg.text != localEdited.text
+
+                            if (isServerReflectingEdit || isStrictlyNewerRemoteEdit) {
+                                localEditedMessages.remove(freshMsg._id)
+                                freshMsg
+                            } else {
+                                localEdited
+                            }
+                        }
+                        existing != null && existing.edited && !freshMsg.edited -> freshMsg.copy(
+                            text = existing.text,
+                            edited = true,
+                            seen = freshMsg.seen || existing.seen
+                        )
+                        existing != null -> freshMsg.copy(
+                            seen = freshMsg.seen || existing.seen
+                        )
+                        else -> freshMsg
+                    }
+
+                    messageMap[freshMsg._id] = finalMessage
+                }
+            }
+
+            val mergedMessages = messageMap.values
+                .filter { !isMessageDeleted(userId, it._id) }
+                .sortedBy { it.createdAt }
+
+            val finalHasMore = if (isDeepPaginated) {
+                existingCached?.hasMore ?: freshHasMore
+            } else {
+                freshHasMore
+            }
+
+            val finalNextCursor = if (isDeepPaginated) {
+                existingCached?.nextCursor ?: freshNextCursor
+            } else {
+                freshNextCursor
+            }
+
             updateConversationCacheAndState(
                 targetUser = targetUser,
-                messages = nonDeletedFresh,
-                hasMore = freshHasMore,
-                nextCursor = freshNextCursor,
-                isPaginated = false
+                messages = mergedMessages,
+                hasMore = finalHasMore,
+                nextCursor = finalNextCursor,
+                isPaginated = isDeepPaginated,
+                existingCacheInstanceId = existingCached?.cacheInstanceId
             )
-            return
         }
-
-        val messageMap = existingMessages
-            .filter { !isMessageDeleted(userId, it._id) }
-            .associateBy { it._id }
-            .toMutableMap()
-
-        freshMessages.forEach { freshMsg ->
-            if (!isMessageDeleted(userId, freshMsg._id)) {
-                val existing = messageMap[freshMsg._id]
-                val localEdited = localEditedMessages[freshMsg._id]
-
-                val finalMessage = when {
-                    localEdited != null -> {
-                        if (freshMsg.updatedAt >= localEdited.updatedAt && freshMsg.text != localEdited.text) {
-                            localEditedMessages.remove(freshMsg._id)
-                            freshMsg
-                        } else {
-                            if (freshMsg.edited && freshMsg.text == localEdited.text) {
-                                localEditedMessages.remove(freshMsg._id)
-                            }
-                            localEdited
-                        }
-                    }
-                    existing != null && existing.edited && !freshMsg.edited -> freshMsg.copy(
-                        text = existing.text,
-                        edited = true,
-                        seen = freshMsg.seen || existing.seen
-                    )
-                    existing != null -> freshMsg.copy(
-                        seen = freshMsg.seen || existing.seen
-                    )
-                    else -> freshMsg
-                }
-
-                messageMap[freshMsg._id] = finalMessage
-            }
-        }
-
-        val mergedMessages = messageMap.values
-            .filter { !isMessageDeleted(userId, it._id) }
-            .sortedBy { it.createdAt }
-
-        val finalHasMore = if (isDeepPaginated) {
-            existingCached?.hasMore ?: freshHasMore
-        } else {
-            freshHasMore
-        }
-
-        val finalNextCursor = if (isDeepPaginated) {
-            existingCached?.nextCursor ?: freshNextCursor
-        } else {
-            freshNextCursor
-        }
-
-        updateConversationCacheAndState(
-            targetUser = targetUser,
-            messages = mergedMessages,
-            hasMore = finalHasMore,
-            nextCursor = finalNextCursor,
-            isPaginated = isDeepPaginated
-        )
     }
 
     private val _searchState = MutableStateFlow(SearchUiState())
@@ -406,7 +429,7 @@ class ChatViewModel : ViewModel() {
             }
         }
 
-        SocketManager.setOnMessageEditedListener { messageId, text, edited ->
+        SocketManager.setOnMessageEditedListener { messageId, text, edited, updatedAt ->
             synchronized(sessionLock) {
                 if (!isSessionValid(sessionGen)) return@setOnMessageEditedListener
 
@@ -415,7 +438,11 @@ class ChatViewModel : ViewModel() {
                 updateCachedConversationIfExists(targetUserId) { cached ->
                     val updatedMessages = cached.messages.map { msg ->
                         if (msg._id == messageId) {
-                            val editedMsg = msg.copy(text = text, edited = edited)
+                            val editedMsg = msg.copy(
+                                text = text,
+                                edited = edited,
+                                updatedAt = updatedAt ?: msg.updatedAt
+                            )
                             localEditedMessages[messageId] = editedMsg
                             editedMsg
                         } else {
