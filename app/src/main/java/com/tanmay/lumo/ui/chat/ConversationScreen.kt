@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.BackHandler
 import com.tanmay.lumo.data.model.Message
 import com.tanmay.lumo.data.model.User
 import com.tanmay.lumo.ui.common.ImageViewerDialog
@@ -166,6 +167,11 @@ fun ConversationScreen(
         }
 
         is ConversationUiState.Error -> {
+
+            BackHandler {
+                onSearchQueryChanged("")
+                onBack()
+            }
 
             Column(
                 modifier = Modifier
@@ -402,6 +408,21 @@ private fun ConversationContent(
 
     var typingJob by remember {
         mutableStateOf<Job?>(null)
+    }
+
+    BackHandler {
+        if (!activeImageViewerUrl.isNullOrBlank()) {
+            activeImageViewerUrl = null
+        } else if (isDetailsSheetOpen) {
+            isDetailsSheetOpen = false
+        } else if (isSearchActive) {
+            isSearchActive = false
+            onSearchQueryChanged("")
+        } else {
+            typingJob?.cancel()
+            onStopTyping(user._id)
+            onBack()
+        }
     }
 
     val listState = rememberLazyListState(

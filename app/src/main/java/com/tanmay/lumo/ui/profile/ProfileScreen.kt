@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.tanmay.lumo.data.model.User
 import java.util.Locale
+import androidx.activity.compose.BackHandler
 
 @Composable
 fun ProfileScreen(
@@ -30,6 +31,10 @@ fun ProfileScreen(
 ) {
     val state by profileViewModel.uiState.collectAsState()
     val context = LocalContext.current
+
+    BackHandler(enabled = !state.isLoading) {
+        onBack()
+    }
 
     LaunchedEffect(currentUser) {
         if (currentUser != null) {
