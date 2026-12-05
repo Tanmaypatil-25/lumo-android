@@ -21,6 +21,7 @@ data class CachedConversation(
     val messages: List<Message>,
     val hasMore: Boolean,
     val nextCursor: String?,
+    val isPaginated: Boolean = false,
     val lastAccessedTime: Long = System.currentTimeMillis()
 )
 
@@ -73,18 +74,36 @@ class ChatViewModel : ViewModel() {
     private var getUsersJob: Job? = null
 
     private val cachedConversations = LinkedHashMap<String, CachedConversation>(16, 0.75f, true)
+    private var refreshCounter = 0
+    private val activeRefreshGenerations = mutableMapOf<String, Int>()
+    private val pendingDeletedMessageIds = mutableMapOf<String, MutableSet<String>>()
+    private val localEditedMessages = mutableMapOf<String, Message>()
+
+    private fun markMessageDeleted(userId: String, messageId: String) {
+        pendingDeletedMessageIds.getOrPut(userId) { mutableSetOf() }.add(messageId)
+        localEditedMessages.remove(messageId)
+    }
+
+    private fun isMessageDeleted(userId: String, messageId: String): Boolean {
+        return pendingDeletedMessageIds[userId]?.contains(messageId) == true
+    }
 
     private fun updateConversationCacheAndState(
         targetUser: User,
         messages: List<Message>,
         hasMore: Boolean,
-        nextCursor: String?
+        nextCursor: String?,
+        isPaginated: Boolean = false
     ) {
+        val existingEntry = cachedConversations[targetUser._id]
+        val finalIsPaginated = isPaginated || (existingEntry?.isPaginated == true)
+
         val entry = CachedConversation(
             user = targetUser,
             messages = messages,
             hasMore = hasMore,
             nextCursor = nextCursor,
+            isPaginated = finalIsPaginated,
             lastAccessedTime = System.currentTimeMillis()
         )
         cachedConversations[targetUser._id] = entry
@@ -107,10 +126,144 @@ class ChatViewModel : ViewModel() {
             val evictKey = cachedConversations.entries.firstOrNull { it.key != activeUserId }?.key
             if (evictKey != null) {
                 cachedConversations.remove(evictKey)
+                pendingDeletedMessageIds.remove(evictKey)
             } else {
                 break
             }
         }
+    }
+
+    private fun triggerBackgroundRefresh(user: User) {
+        val targetUserId = user._id
+        if (activeRefreshGenerations.containsKey(targetUserId)) return
+
+        val currentRefreshGen = ++refreshCounter
+        activeRefreshGenerations[targetUserId] = currentRefreshGen
+
+        val requestUsersGen = usersGeneration
+        val requestConvGen = conversationGeneration
+
+        viewModelScope.launch {
+            try {
+                val response = repository.getMessages(targetUserId)
+
+                if (requestUsersGen != usersGeneration) {
+                    return@launch
+                }
+
+                if (response.isSuccessful) {
+                    val body = response.body()
+                    if (body != null) {
+                        reconcileAndMergeRefresh(
+                            targetUser = user,
+                            freshMessages = body.messages,
+                            freshHasMore = body.hasMore,
+                            freshNextCursor = body.nextCursor,
+                            requestUsersGen = requestUsersGen,
+                            requestConvGen = requestConvGen
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+            } finally {
+                if (activeRefreshGenerations[targetUserId] == currentRefreshGen) {
+                    activeRefreshGenerations.remove(targetUserId)
+                }
+            }
+        }
+    }
+
+    private fun reconcileAndMergeRefresh(
+        targetUser: User,
+        freshMessages: List<Message>,
+        freshHasMore: Boolean,
+        freshNextCursor: String?,
+        requestUsersGen: Int,
+        requestConvGen: Int
+    ) {
+        if (requestUsersGen != usersGeneration) return
+
+        val userId = targetUser._id
+        val existingCached = cachedConversations[userId]
+        val existingMessages = existingCached?.messages
+            ?: (_conversationState.value as? ConversationUiState.Success)?.messages
+            ?: emptyList()
+
+        val isDeepPaginated = existingCached?.isPaginated == true
+
+        if (existingMessages.isEmpty()) {
+            val nonDeletedFresh = freshMessages.filter { !isMessageDeleted(userId, it._id) }
+            updateConversationCacheAndState(
+                targetUser = targetUser,
+                messages = nonDeletedFresh,
+                hasMore = freshHasMore,
+                nextCursor = freshNextCursor,
+                isPaginated = false
+            )
+            return
+        }
+
+        val messageMap = existingMessages
+            .filter { !isMessageDeleted(userId, it._id) }
+            .associateBy { it._id }
+            .toMutableMap()
+
+        freshMessages.forEach { freshMsg ->
+            if (!isMessageDeleted(userId, freshMsg._id)) {
+                val existing = messageMap[freshMsg._id]
+                val localEdited = localEditedMessages[freshMsg._id]
+
+                val finalMessage = when {
+                    localEdited != null -> {
+                        if (freshMsg.updatedAt >= localEdited.updatedAt && freshMsg.text != localEdited.text) {
+                            localEditedMessages.remove(freshMsg._id)
+                            freshMsg
+                        } else {
+                            if (freshMsg.edited && freshMsg.text == localEdited.text) {
+                                localEditedMessages.remove(freshMsg._id)
+                            }
+                            localEdited
+                        }
+                    }
+                    existing != null && existing.edited && !freshMsg.edited -> freshMsg.copy(
+                        text = existing.text,
+                        edited = true,
+                        seen = freshMsg.seen || existing.seen
+                    )
+                    existing != null -> freshMsg.copy(
+                        seen = freshMsg.seen || existing.seen
+                    )
+                    else -> freshMsg
+                }
+
+                messageMap[freshMsg._id] = finalMessage
+            }
+        }
+
+        val mergedMessages = messageMap.values
+            .filter { !isMessageDeleted(userId, it._id) }
+            .sortedBy { it.createdAt }
+
+        val finalHasMore = if (isDeepPaginated) {
+            existingCached?.hasMore ?: freshHasMore
+        } else {
+            freshHasMore
+        }
+
+        val finalNextCursor = if (isDeepPaginated) {
+            existingCached?.nextCursor ?: freshNextCursor
+        } else {
+            freshNextCursor
+        }
+
+        updateConversationCacheAndState(
+            targetUser = targetUser,
+            messages = mergedMessages,
+            hasMore = finalHasMore,
+            nextCursor = finalNextCursor,
+            isPaginated = isDeepPaginated
+        )
     }
 
     private val _searchState = MutableStateFlow(SearchUiState())
@@ -175,17 +328,24 @@ class ChatViewModel : ViewModel() {
             val currentState = _conversationState.value
 
             if (currentState is ConversationUiState.Success) {
-                _conversationState.value = currentState.copy(
-                    messages = currentState.messages.map { message ->
-                        if (message._id == messageId) {
-                            message.copy(
-                                text = text,
-                                edited = edited
-                            )
-                        } else {
-                            message
-                        }
+                val updatedMessages = currentState.messages.map { message ->
+                    if (message._id == messageId) {
+                        val editedMsg = message.copy(
+                            text = text,
+                            edited = edited
+                        )
+                        localEditedMessages[messageId] = editedMsg
+                        editedMsg
+                    } else {
+                        message
                     }
+                }
+
+                updateConversationCacheAndState(
+                    targetUser = currentState.selectedUser,
+                    messages = updatedMessages,
+                    hasMore = currentState.hasMore,
+                    nextCursor = currentState.nextCursor
                 )
             }
         }
@@ -194,10 +354,18 @@ class ChatViewModel : ViewModel() {
             val currentState = _conversationState.value
 
             if (currentState is ConversationUiState.Success) {
-                _conversationState.value = currentState.copy(
-                    messages = currentState.messages.filter { message ->
-                        message._id != messageId
-                    }
+                val targetUserId = currentState.selectedUser._id
+                markMessageDeleted(targetUserId, messageId)
+
+                val updatedMessages = currentState.messages.filter { message ->
+                    message._id != messageId
+                }
+
+                updateConversationCacheAndState(
+                    targetUser = currentState.selectedUser,
+                    messages = updatedMessages,
+                    hasMore = currentState.hasMore,
+                    nextCursor = currentState.nextCursor
                 )
             }
         }
@@ -297,6 +465,9 @@ class ChatViewModel : ViewModel() {
         getUsersJob?.cancel()
         getUsersJob = null
         isFetchingUsers = false
+        activeRefreshGenerations.clear()
+        pendingDeletedMessageIds.clear()
+        localEditedMessages.clear()
         cachedUsers = null
         cachedUnseenMessages = emptyMap()
         cachedConversations.clear()
@@ -334,6 +505,7 @@ class ChatViewModel : ViewModel() {
                 hasMore = cached.hasMore,
                 nextCursor = cached.nextCursor
             )
+            triggerBackgroundRefresh(user)
             return
         }
 
@@ -427,7 +599,8 @@ class ChatViewModel : ViewModel() {
                         targetUser = targetUser,
                         messages = mergedMessages,
                         hasMore = body.hasMore,
-                        nextCursor = body.nextCursor
+                        nextCursor = body.nextCursor,
+                        isPaginated = true
                     )
                 }
             } catch (e: Exception) {
@@ -639,7 +812,8 @@ class ChatViewModel : ViewModel() {
                         targetUser = stateAfterResponse.selectedUser,
                         messages = updatedMessages,
                         hasMore = currentHasMore,
-                        nextCursor = currentCursor
+                        nextCursor = currentCursor,
+                        isPaginated = true
                     )
 
                     if (requestGeneration == conversationGeneration) {
@@ -759,6 +933,7 @@ class ChatViewModel : ViewModel() {
 
             if (response.isSuccessful) {
                 val updatedMessage = response.body()?.updatedMessage ?: return false
+                localEditedMessages[messageId] = updatedMessage
 
                 val existingMessages = cachedConversations[userId]?.messages
                     ?: (_conversationState.value as? ConversationUiState.Success)?.messages
@@ -797,6 +972,7 @@ class ChatViewModel : ViewModel() {
 
         val targetUser = currentState.selectedUser
         val userId = targetUser._id
+        markMessageDeleted(userId, messageId)
 
         viewModelScope.launch {
             try {
