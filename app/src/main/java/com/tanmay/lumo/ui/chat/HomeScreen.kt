@@ -1,7 +1,11 @@
 package com.tanmay.lumo.ui.chat
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -77,6 +81,89 @@ private val CloseIcon: ImageVector
             lineTo(17.59f, 19f)
             lineTo(19f, 17.59f)
             lineTo(13.41f, 12f)
+            close()
+        }
+    }.build()
+
+private val LumoMarkIcon: ImageVector
+    get() = ImageVector.Builder(
+        name = "LumoMark",
+        defaultWidth = 512.dp,
+        defaultHeight = 512.dp,
+        viewportWidth = 512f,
+        viewportHeight = 512f
+    ).apply {
+        path(
+            fill = Brush.linearGradient(
+                colors = listOf(
+                    Color(0xFF38BDF8),
+                    Color(0xFF6366F1),
+                    Color(0xFF8B5CF6),
+                    Color(0xFFEC4899)
+                )
+            )
+        ) {
+            moveTo(156f, 76f)
+            curveTo(117f, 109f, 96f, 159f, 96f, 216f)
+            verticalLineTo(322f)
+            curveTo(96f, 378f, 141f, 424f, 198f, 424f)
+            horizontalLineTo(312f)
+            curveTo(335f, 424f, 356f, 416f, 372f, 402f)
+            lineTo(405f, 430f)
+            curveTo(415f, 438f, 430f, 431f, 430f, 418f)
+            verticalLineTo(355f)
+            curveTo(430f, 328f, 408f, 306f, 381f, 306f)
+            horizontalLineTo(212f)
+            curveTo(191f, 306f, 174f, 289f, 174f, 268f)
+            verticalLineTo(174f)
+            curveTo(174f, 144f, 186f, 117f, 207f, 98f)
+            lineTo(226f, 81f)
+            curveTo(238f, 70f, 230f, 50f, 214f, 51f)
+            curveTo(193f, 52f, 173f, 61f, 156f, 76f)
+            close()
+        }
+        path(
+            fill = Brush.linearGradient(
+                colors = listOf(
+                    Color(0xFF60A5FA),
+                    Color(0xFF7C3AED),
+                    Color(0xFFD946EF)
+                )
+            )
+        ) {
+            moveTo(174f, 174f)
+            curveTo(174f, 144f, 186f, 117f, 207f, 98f)
+            lineTo(242f, 66f)
+            curveTo(257f, 52f, 282f, 63f, 282f, 83f)
+            verticalLineTo(139f)
+            curveTo(282f, 157f, 273f, 174f, 258f, 184f)
+            lineTo(206f, 219f)
+            curveTo(187f, 232f, 174f, 253f, 174f, 276f)
+            verticalLineTo(174f)
+            close()
+        }
+        path(fill = SolidColor(Color(0xFFD946EF))) {
+            moveTo(264f, 259f)
+            curveTo(264f, 266.73f, 257.73f, 273f, 250f, 273f)
+            curveTo(242.27f, 273f, 236f, 266.73f, 236f, 259f)
+            curveTo(236f, 251.27f, 242.27f, 245f, 250f, 245f)
+            curveTo(257.73f, 245f, 264f, 251.27f, 264f, 259f)
+            close()
+        }
+        path(fill = SolidColor(Color(0xFF7C3AED))) {
+            moveTo(314f, 259f)
+            curveTo(314f, 266.73f, 307.73f, 273f, 300f, 273f)
+            curveTo(292.27f, 273f, 286f, 266.73f, 286f, 259f)
+            curveTo(286f, 251.27f, 292.27f, 245f, 300f, 245f)
+            curveTo(307.73f, 245f, 314f, 251.27f, 314f, 259f)
+            close()
+        }
+        path(fill = SolidColor(Color(0xFF38BDF8))) {
+            moveTo(364f, 259f)
+            curveTo(364f, 266.73f, 357.73f, 273f, 350f, 273f)
+            curveTo(342.27f, 273f, 336f, 266.73f, 336f, 259f)
+            curveTo(336f, 251.27f, 342.27f, 245f, 350f, 245f)
+            curveTo(357.73f, 245f, 364f, 251.27f, 364f, 259f)
             close()
         }
     }.build()
@@ -268,11 +355,25 @@ fun HomeScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
 
-            Text(
-                text = "Lumo",
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color(0xFFF5F5F7)
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Image(
+                    imageVector = LumoMarkIcon,
+                    contentDescription = "Lumo Logo",
+                    modifier = Modifier.size(32.dp)
+                )
+
+                Text(
+                    text = "Lumo",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = Color(0xFFF5F5F7)
+                )
+            }
 
             Box {
                 IconButton(
