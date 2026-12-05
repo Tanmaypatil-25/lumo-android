@@ -137,12 +137,22 @@ class ChatViewModel : ViewModel() {
         trimConversationCache()
 
         val activeState = _conversationState.value
-        if (activeState is ConversationUiState.Success && activeState.selectedUser._id == targetUser._id) {
-            _conversationState.value = activeState.copy(
+        val isTargetActive = when (activeState) {
+            is ConversationUiState.Success -> activeState.selectedUser._id == targetUser._id
+            is ConversationUiState.Loading -> lastSelectedUser?._id == targetUser._id
+            is ConversationUiState.Error -> activeState.selectedUser?._id == targetUser._id
+            is ConversationUiState.Idle -> false
+        }
+
+        if (isTargetActive) {
+            val existingSuccess = activeState as? ConversationUiState.Success
+            _conversationState.value = ConversationUiState.Success(
                 selectedUser = targetUser,
                 messages = messages,
                 hasMore = hasMore,
-                nextCursor = nextCursor
+                nextCursor = nextCursor,
+                isLoadingOlderMessages = existingSuccess?.isLoadingOlderMessages ?: false,
+                targetMessageId = existingSuccess?.targetMessageId
             )
         }
     }
@@ -604,6 +614,8 @@ class ChatViewModel : ViewModel() {
                 )
             }
         }
+
+        _conversationState.value = ConversationUiState.Loading
 
         val cached = cachedConversations[user._id]
         if (cached != null) {
