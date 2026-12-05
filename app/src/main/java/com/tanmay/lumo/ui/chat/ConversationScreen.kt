@@ -169,6 +169,63 @@ private val SendIcon: ImageVector
         }
     }.build()
 
+private val EditIcon: ImageVector
+    get() = ImageVector.Builder(
+        name = "Edit",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.White)) {
+            moveTo(3f, 17.25f)
+            verticalLineTo(21f)
+            horizontalLineToRelative(3.75f)
+            lineTo(17.81f, 9.94f)
+            lineToRelative(-3.75f, -3.75f)
+            lineTo(3f, 17.25f)
+            close()
+            moveTo(20.71f, 7.04f)
+            curveToRelative(0.39f, -0.39f, 0.39f, -1.02f, 0f, -1.41f)
+            lineToRelative(-2.34f, -2.34f)
+            curveToRelative(-0.39f, -0.39f, -1.02f, -0.39f, -1.41f, 0f)
+            lineToRelative(-1.83f, 1.83f)
+            lineToRelative(3.75f, 3.75f)
+            lineToRelative(1.83f, -1.83f)
+            close()
+        }
+    }.build()
+
+private val TrashIcon: ImageVector
+    get() = ImageVector.Builder(
+        name = "Trash",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.White)) {
+            moveTo(6f, 19f)
+            curveToRelative(0f, 1.1f, 0.9f, 2f, 2f, 2f)
+            horizontalLineToRelative(8f)
+            curveToRelative(1.1f, 0f, 2f, -0.9f, 2f, -2f)
+            verticalLineTo(7f)
+            horizontalLineTo(6f)
+            verticalLineToRelative(12f)
+            close()
+            moveTo(19f, 4f)
+            horizontalLineToRelative(-3.5f)
+            lineToRelative(-1f, -1f)
+            horizontalLineToRelative(-5f)
+            lineToRelative(-1f, 1f)
+            horizontalLineTo(5f)
+            verticalLineToRelative(2f)
+            horizontalLineToRelative(14f)
+            verticalLineTo(4f)
+            close()
+        }
+    }.build()
+
 @Composable
 fun ConversationScreen(
     state: ConversationUiState,
@@ -1127,14 +1184,28 @@ private fun ConversationContent(
                 onDismissRequest = {
                     messageToDelete = null
                 },
+                containerColor = Color(0xFF121318),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.border(
+                    BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                    RoundedCornerShape(16.dp)
+                ),
                 title = {
-                    Text("Delete message?")
+                    Text(
+                        text = "Delete message?",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color(0xFFF5F5F7)
+                    )
                 },
                 text = {
-                    Text("This message will be permanently deleted for everyone in this conversation.")
+                    Text(
+                        text = "This message will be permanently deleted for everyone in this conversation.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFFA1A1AA)
+                    )
                 },
                 confirmButton = {
-                    TextButton(
+                    Button(
                         onClick = {
                             val msgId = targetMessage._id
                             messageToDelete = null
@@ -1144,11 +1215,18 @@ private fun ConversationContent(
                                 messageText = ""
                             }
                             onDeleteMessage(msgId)
-                        }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0x24F87171),
+                            contentColor = Color(0xFFF87171)
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                     ) {
                         Text(
                             text = "Delete",
-                            color = MaterialTheme.colorScheme.error
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color(0xFFF87171)
                         )
                     }
                 },
@@ -1156,9 +1234,15 @@ private fun ConversationContent(
                     TextButton(
                         onClick = {
                             messageToDelete = null
-                        }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                     ) {
-                        Text("Cancel")
+                        Text(
+                            text = "Cancel",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color(0xFFA1A1AA)
+                        )
                     }
                 }
             )
@@ -1481,9 +1565,16 @@ private fun MessageItem(
                                 .width(220.dp)
                                 .height(220.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    onImageClick(message.image)
-                                },
+                                .combinedClickable(
+                                    onClick = {
+                                        onImageClick(message.image)
+                                    },
+                                    onLongClick = {
+                                        if (canDelete) {
+                                            showMenu = true
+                                        }
+                                    }
+                                ),
                             contentScale = ContentScale.Crop
                         )
                     }
@@ -1565,11 +1656,31 @@ private fun MessageItem(
                 expanded = showMenu,
                 onDismissRequest = {
                     showMenu = false
-                }
+                },
+                modifier = Modifier
+                    .background(Color(0xFF121318))
+                    .border(BorderStroke(1.dp, Color(0x14FFFFFF)), RoundedCornerShape(12.dp))
             ) {
                 if (canEdit) {
                     DropdownMenuItem(
-                        text = { Text("Edit") },
+                        text = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = EditIcon,
+                                    contentDescription = null,
+                                    tint = Color(0xFFF5F5F7),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Edit",
+                                    color = Color(0xFFF5F5F7),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        },
                         onClick = {
                             showMenu = false
                             onEdit()
@@ -1578,7 +1689,24 @@ private fun MessageItem(
                 }
 
                 DropdownMenuItem(
-                    text = { Text("Delete") },
+                    text = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = TrashIcon,
+                                contentDescription = null,
+                                tint = Color(0xFFF87171),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Delete",
+                                color = Color(0xFFF87171),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    },
                     onClick = {
                         showMenu = false
                         onDelete()
