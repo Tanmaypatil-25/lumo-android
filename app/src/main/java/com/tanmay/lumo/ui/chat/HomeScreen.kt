@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import com.tanmay.lumo.data.model.User
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tanmay.lumo.ui.common.UserAvatar
@@ -79,6 +81,97 @@ private val CloseIcon: ImageVector
         }
     }.build()
 
+private val MoreVerticalIcon: ImageVector
+    get() = ImageVector.Builder(
+        name = "MoreVertical",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.White)) {
+            moveTo(12f, 8f)
+            curveToRelative(1.1f, 0f, 2f, -0.9f, 2f, -2f)
+            curveToRelative(0f, -1.1f, -0.9f, -2f, -2f, -2f)
+            curveToRelative(-1.1f, 0f, -2f, 0.9f, -2f, 2f)
+            curveToRelative(0f, 1.1f, 0.9f, 2f, 2f, 2f)
+            close()
+            moveTo(12f, 10f)
+            curveToRelative(-1.1f, 0f, -2f, 0.9f, -2f, 2f)
+            curveToRelative(0f, 1.1f, 0.9f, 2f, 2f, 2f)
+            curveToRelative(1.1f, 0f, 2f, -0.9f, 2f, -2f)
+            curveToRelative(0f, -1.1f, -0.9f, -2f, -2f, -2f)
+            close()
+            moveTo(12f, 16f)
+            curveToRelative(-1.1f, 0f, -2f, 0.9f, -2f, 2f)
+            curveToRelative(0f, 1.1f, 0.9f, 2f, 2f, 2f)
+            curveToRelative(1.1f, 0f, 2f, -0.9f, 2f, -2f)
+            curveToRelative(0f, -1.1f, -0.9f, -2f, -2f, -2f)
+            close()
+        }
+    }.build()
+
+private val EditIcon: ImageVector
+    get() = ImageVector.Builder(
+        name = "Edit",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.White)) {
+            moveTo(3f, 17.25f)
+            verticalLineTo(21f)
+            horizontalLineToRelative(3.75f)
+            lineTo(17.81f, 9.94f)
+            lineToRelative(-3.75f, -3.75f)
+            lineTo(3f, 17.25f)
+            close()
+            moveTo(20.71f, 7.04f)
+            curveToRelative(0.39f, -0.39f, 0.39f, -1.02f, 0f, -1.41f)
+            lineToRelative(-2.34f, -2.34f)
+            curveToRelative(-0.39f, -0.39f, -1.02f, -0.39f, -1.41f, 0f)
+            lineToRelative(-1.83f, 1.83f)
+            lineToRelative(3.75f, 3.75f)
+            lineToRelative(1.83f, -1.83f)
+            close()
+        }
+    }.build()
+
+private val LogOutIcon: ImageVector
+    get() = ImageVector.Builder(
+        name = "LogOut",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.White)) {
+            moveTo(17f, 7f)
+            lineToRelative(-1.41f, 1.41f)
+            lineTo(18.17f, 11f)
+            horizontalLineTo(8f)
+            verticalLineToRelative(2f)
+            horizontalLineToRelative(10.17f)
+            lineToRelative(-2.58f, 2.58f)
+            lineTo(17f, 17f)
+            lineToRelative(5f, -5f)
+            close()
+            moveTo(4f, 5f)
+            horizontalLineToRelative(8f)
+            verticalLineTo(3f)
+            horizontalLineTo(4f)
+            curveToRelative(-1.1f, 0f, -2f, 0.9f, -2f, 2f)
+            verticalLineToRelative(14f)
+            curveToRelative(0f, 1.1f, 0.9f, 2f, 2f, 2f)
+            horizontalLineToRelative(8f)
+            verticalLineToRelative(-2f)
+            horizontalLineTo(4f)
+            verticalLineTo(5f)
+            close()
+        }
+    }.build()
+
 @Composable
 fun HomeScreen(
     chatViewModel: ChatViewModel,
@@ -95,6 +188,7 @@ fun HomeScreen(
 
     var isProfileOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var isMenuOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         chatViewModel.getUsers()
@@ -180,19 +274,73 @@ fun HomeScreen(
                 color = Color(0xFFF5F5F7)
             )
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(
-                    onClick = { isProfileOpen = true }
+            Box {
+                IconButton(
+                    onClick = { isMenuOpen = true }
                 ) {
-                    Text("Edit Profile", color = Color(0xFFF5F5F7))
+                    Icon(
+                        imageVector = MoreVerticalIcon,
+                        contentDescription = "More options",
+                        tint = Color(0xFFA1A1AA)
+                    )
                 }
 
-                TextButton(
-                    onClick = onLogout
+                DropdownMenu(
+                    expanded = isMenuOpen,
+                    onDismissRequest = { isMenuOpen = false },
+                    modifier = Modifier
+                        .background(Color(0xFF121318))
+                        .border(BorderStroke(1.dp, Color(0x14FFFFFF)), RoundedCornerShape(12.dp))
                 ) {
-                    Text("Logout", color = Color(0xFFF5F5F7))
+                    DropdownMenuItem(
+                        text = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = EditIcon,
+                                    contentDescription = null,
+                                    tint = Color(0xFFF5F5F7),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Edit Profile",
+                                    color = Color(0xFFF5F5F7),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        },
+                        onClick = {
+                            isMenuOpen = false
+                            isProfileOpen = true
+                        }
+                    )
+
+                    DropdownMenuItem(
+                        text = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = LogOutIcon,
+                                    contentDescription = null,
+                                    tint = Color(0xFFF87171),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Logout",
+                                    color = Color(0xFFF87171),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        },
+                        onClick = {
+                            isMenuOpen = false
+                            onLogout()
+                        }
+                    )
                 }
             }
         }
