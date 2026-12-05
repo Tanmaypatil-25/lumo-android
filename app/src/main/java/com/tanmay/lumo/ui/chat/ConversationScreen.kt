@@ -9,6 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.border
 import androidx.activity.compose.BackHandler
 import com.tanmay.lumo.data.model.Message
 import com.tanmay.lumo.data.model.User
@@ -1056,8 +1058,19 @@ private fun SearchResultItem(
         RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 4.dp)
     }
 
-    val bubbleColor = if (isOwnMessage) Color(0xFF2A1F45) else Color(0xFF1E1F28)
-    val bubbleBorder = if (isOwnMessage) BorderStroke(1.dp, Color(0x3B8B5CF6)) else BorderStroke(1.dp, Color(0x1AFFFFFF))
+    val bubbleBorder = if (isOwnMessage) BorderStroke(1.dp, Color(0x4DA78BFA)) else BorderStroke(1.dp, Color(0x14FFFFFF))
+
+    val outgoingBrush = remember {
+        Brush.linearGradient(
+            colors = listOf(
+                Color(0x407C3AED),
+                Color(0x338B5CF6),
+                Color(0x406366F1)
+            )
+        )
+    }
+
+    val incomingColor = Color(0x0FFFFFFF)
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1079,17 +1092,23 @@ private fun SearchResultItem(
             Spacer(modifier = Modifier.width(8.dp))
         }
 
-        Surface(
-            modifier = Modifier.clickable { onClick() },
-            shape = bubbleShape,
-            color = bubbleColor,
-            border = bubbleBorder,
-            tonalElevation = 0.dp
+        Box(
+            modifier = Modifier
+                .clip(bubbleShape)
+                .then(
+                    if (isOwnMessage) {
+                        Modifier.background(outgoingBrush)
+                    } else {
+                        Modifier.background(incomingColor)
+                    }
+                )
+                .border(bubbleBorder, bubbleShape)
+                .clickable { onClick() }
         ) {
             Column(
                 modifier = Modifier
                     .padding(
-                        horizontal = 14.dp,
+                        horizontal = 16.dp,
                         vertical = 10.dp
                     )
                     .widthIn(max = 280.dp)
@@ -1111,7 +1130,10 @@ private fun SearchResultItem(
                 if (!message.text.isNullOrBlank()) {
                     Text(
                         text = message.text,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp
+                        ),
                         color = Color(0xFFF5F5F7)
                     )
                 }
@@ -1129,7 +1151,7 @@ private fun SearchResultItem(
                         if (message.edited) {
                             Text(
                                 text = "edited",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                 color = Color(0xFFA1A1AA)
                             )
                         }
@@ -1138,14 +1160,14 @@ private fun SearchResultItem(
                             if (message.edited) {
                                 Text(
                                     text = "•",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                     color = Color(0xFFA1A1AA)
                                 )
                             }
 
                             Text(
                                 text = formattedTime,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                 color = Color(0xFFA1A1AA)
                             )
                         }
@@ -1154,14 +1176,14 @@ private fun SearchResultItem(
                             if (message.edited || formattedTime.isNotBlank()) {
                                 Text(
                                     text = "•",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                     color = Color(0xFFA1A1AA)
                                 )
                             }
 
                             Text(
                                 text = if (message.seen) "Seen" else "Sent",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                 color = Color(0xFFA1A1AA)
                             )
                         }
@@ -1203,17 +1225,33 @@ private fun MessageItem(
         RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 4.dp)
     }
 
-    val bubbleColor = when {
-        isHighlighted -> Color(0x408B5CF6)
-        isOwnMessage -> Color(0xFF2A1F45)
-        else -> Color(0xFF1E1F28)
+    val bubbleBorder = when {
+        isHighlighted -> BorderStroke(2.dp, Color(0x668B5CF6))
+        isOwnMessage -> BorderStroke(1.dp, Color(0x4DA78BFA))
+        else -> BorderStroke(1.dp, Color(0x14FFFFFF))
     }
 
-    val bubbleBorder = when {
-        isHighlighted -> BorderStroke(2.dp, Color(0xFF8B5CF6))
-        isOwnMessage -> BorderStroke(1.dp, Color(0x3B8B5CF6))
-        else -> BorderStroke(1.dp, Color(0x1AFFFFFF))
+    val outgoingBrush = remember(isHighlighted) {
+        if (isHighlighted) {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color(0x667C3AED),
+                    Color(0x558B5CF6),
+                    Color(0x666366F1)
+                )
+            )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color(0x407C3AED),
+                    Color(0x338B5CF6),
+                    Color(0x406366F1)
+                )
+            )
+        }
     }
+
+    val incomingColor = if (isHighlighted) Color(0x338B5CF6) else Color(0x0FFFFFFF)
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1237,25 +1275,31 @@ private fun MessageItem(
 
         Box {
 
-            Surface(
-                modifier = Modifier.combinedClickable(
-                    onClick = {},
-                    onLongClick = {
-                        if (canDelete) {
-                            showMenu = true
+            Box(
+                modifier = Modifier
+                    .clip(bubbleShape)
+                    .then(
+                        if (isOwnMessage) {
+                            Modifier.background(outgoingBrush)
+                        } else {
+                            Modifier.background(incomingColor)
                         }
-                    }
-                ),
-                shape = bubbleShape,
-                color = bubbleColor,
-                border = bubbleBorder,
-                tonalElevation = 0.dp
+                    )
+                    .border(bubbleBorder, bubbleShape)
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = {
+                            if (canDelete) {
+                                showMenu = true
+                            }
+                        }
+                    )
             ) {
 
                 Column(
                     modifier = Modifier
                         .padding(
-                            horizontal = 14.dp,
+                            horizontal = 16.dp,
                             vertical = 10.dp
                         )
                         .widthIn(max = 280.dp)
@@ -1287,7 +1331,10 @@ private fun MessageItem(
 
                         Text(
                             text = message.text,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp
+                            ),
                             color = Color(0xFFF5F5F7)
                         )
                     }
@@ -1306,7 +1353,7 @@ private fun MessageItem(
                             if (message.edited) {
                                 Text(
                                     text = "edited",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                     color = Color(0xFFA1A1AA)
                                 )
                             }
@@ -1315,14 +1362,14 @@ private fun MessageItem(
                                 if (message.edited) {
                                     Text(
                                         text = "•",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                         color = Color(0xFFA1A1AA)
                                     )
                                 }
 
                                 Text(
                                     text = formattedTime,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                     color = Color(0xFFA1A1AA)
                                 )
                             }
@@ -1331,14 +1378,14 @@ private fun MessageItem(
                                 if (message.edited || formattedTime.isNotBlank()) {
                                     Text(
                                         text = "•",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                         color = Color(0xFFA1A1AA)
                                     )
                                 }
 
                                 Text(
                                     text = if (message.seen) "Seen" else "Sent",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                     color = Color(0xFFA1A1AA)
                                 )
                             }
