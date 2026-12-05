@@ -599,98 +599,90 @@ class ChatViewModel : ViewModel() {
         }
     }
 
-    fun sendMessage(
+    suspend fun sendMessage(
         text: String,
         image: MultipartBody.Part? = null
-    ) {
-
-        val currentState =
-            _conversationState.value
-
+    ): Boolean {
+        val currentState = _conversationState.value
         if (currentState !is ConversationUiState.Success) {
-            return
+            return false
         }
 
         val trimmedText = text.trim()
-
         if (trimmedText.isBlank() && image == null) {
-            return
+            return false
         }
 
-        viewModelScope.launch {
+        return try {
+            val response = repository.sendMessage(
+                userId = currentState.selectedUser._id,
+                text = trimmedText,
+                image = image
+            )
 
-            try {
-
-                val response =
-                    repository.sendMessage(
-                        userId = currentState.selectedUser._id,
-                        text = trimmedText,
-                        image = image
-                    )
-
-                if (response.isSuccessful) {
-
-                    val body = response.body()
-
-                    if (body != null) {
-
-                        val updatedMessages =
-                            currentState.messages +
-                                    body.newMessage
-
-                        _conversationState.value =
-                            currentState.copy(
-                                messages = updatedMessages
-                            )
+            if (response.isSuccessful) {
+                val body = response.body()
+                if (body != null) {
+                    val latestState = _conversationState.value
+                    if (latestState is ConversationUiState.Success) {
+                        val updatedMessages = latestState.messages + body.newMessage
+                        _conversationState.value = latestState.copy(
+                            messages = updatedMessages
+                        )
                     }
+                    true
+                } else {
+                    false
                 }
-
-            } catch (e: Exception) {
-                // We'll add proper send-error UI later
+            } else {
+                false
             }
+        } catch (e: Exception) {
+            if (e is CancellationException) {
+                throw e
+            }
+            false
         }
     }
 
-    fun editMessage( messageId: String, newText: String ) {
-
+    suspend fun editMessage(messageId: String, newText: String): Boolean {
         val trimmedText = newText.trim()
         if (trimmedText.isBlank()) {
-            return
+            return false
         }
 
         val currentState = _conversationState.value
         if (currentState !is ConversationUiState.Success) {
-            return
+            return false
         }
 
-        viewModelScope.launch {
-            try {
-                val response = repository.editMessage( messageId = messageId, text = trimmedText )
+        return try {
+            val response = repository.editMessage(messageId = messageId, text = trimmedText)
 
-                if (response.isSuccessful) {
-                    val updatedMessage =
-                        response.body()?.updatedMessage
-                            ?: return@launch
+            if (response.isSuccessful) {
+                val updatedMessage = response.body()?.updatedMessage ?: return false
 
-                    val latestState = _conversationState.value
-
-                    if (latestState is ConversationUiState.Success) {
-                        _conversationState.value = latestState.copy(
-                            messages = latestState.messages.map { message ->
-                                if (message._id == updatedMessage._id) {
-                                    updatedMessage
-                                } else {
-                                    message
-                                }
+                val latestState = _conversationState.value
+                if (latestState is ConversationUiState.Success) {
+                    _conversationState.value = latestState.copy(
+                        messages = latestState.messages.map { message ->
+                            if (message._id == updatedMessage._id) {
+                                updatedMessage
+                            } else {
+                                message
                             }
-                        )
-                    }
+                        }
+                    )
                 }
-
-            } catch (e: Exception) {
-                // Proper error handling will be added
-                // during the stability pass.
+                true
+            } else {
+                false
             }
+        } catch (e: Exception) {
+            if (e is CancellationException) {
+                throw e
+            }
+            false
         }
     }
 

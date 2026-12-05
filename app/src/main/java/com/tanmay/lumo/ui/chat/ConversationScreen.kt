@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.activity.compose.BackHandler
 import com.tanmay.lumo.data.model.Message
 import com.tanmay.lumo.data.model.User
@@ -18,6 +19,7 @@ import com.tanmay.lumo.ui.common.ImageViewerDialog
 import com.tanmay.lumo.ui.common.UserAvatar
 import com.tanmay.lumo.util.ImageValidationResult
 import com.tanmay.lumo.util.ProfileImageUtil
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.content.MediaType
 import androidx.compose.foundation.content.ReceiveContentListener
 import androidx.compose.foundation.content.contentReceiver
@@ -27,6 +29,7 @@ import androidx.compose.runtime.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,7 +56,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import java.text.SimpleDateFormat
 import java.time.Instant
@@ -102,7 +104,7 @@ private val CloseIcon: ImageVector
         viewportWidth = 24f,
         viewportHeight = 24f
     ).apply {
-        path(fill = SolidColor(Color.Black)) {
+        path(fill = SolidColor(Color.White)) {
             moveTo(19f, 6.41f)
             lineTo(17.59f, 5f)
             lineTo(12f, 10.59f)
@@ -119,6 +121,54 @@ private val CloseIcon: ImageVector
         }
     }.build()
 
+private val ImageIcon: ImageVector
+    get() = ImageVector.Builder(
+        name = "Image",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.White)) {
+            moveTo(21f, 19f)
+            verticalLineTo(5f)
+            curveToRelative(0f, -1.1f, -0.9f, -2f, -2f, -2f)
+            horizontalLineTo(5f)
+            curveToRelative(-1.1f, 0f, -2f, 0.9f, -2f, 2f)
+            verticalLineToRelative(14f)
+            curveToRelative(0f, 1.1f, 0.9f, 2f, 2f, 2f)
+            horizontalLineToRelative(14f)
+            curveToRelative(1.1f, 0f, 2f, -0.9f, 2f, -2f)
+            close()
+            moveTo(8.5f, 13.5f)
+            lineToRelative(2.5f, 3.01f)
+            lineToRelative(3.5f, -4.51f)
+            lineToRelative(4.5f, 6f)
+            horizontalLineTo(5f)
+            lineToRelative(3.5f, -4.5f)
+            close()
+        }
+    }.build()
+
+private val SendIcon: ImageVector
+    get() = ImageVector.Builder(
+        name = "Send",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.White)) {
+            moveTo(2.01f, 21f)
+            lineTo(23f, 12f)
+            lineTo(2.01f, 3f)
+            lineTo(2f, 10f)
+            lineToRelative(15f, 2f)
+            lineToRelative(-15f, 2f)
+            close()
+        }
+    }.build()
+
 @Composable
 fun ConversationScreen(
     state: ConversationUiState,
@@ -126,12 +176,12 @@ fun ConversationScreen(
     onSearchQueryChanged: (String) -> Unit,
     onBack: () -> Unit,
     onRetry: () -> Unit,
-    onSendMessage: (String, MultipartBody.Part?) -> Unit,
+    onSendMessage: suspend (String, MultipartBody.Part?) -> Boolean,
     onlineUsers: Set<String>,
     typingUsers: Set<String>,
     onTyping: (String) -> Unit,
     onStopTyping: (String) -> Unit,
-    onEditMessage: (String, String) -> Unit,
+    onEditMessage: suspend (String, String) -> Boolean,
     onDeleteMessage: (String) -> Unit,
     onLoadOlderMessages: () -> Unit,
     onNavigateToMessage: (String) -> Unit,
@@ -256,8 +306,8 @@ private fun ConversationContent(
     targetMessageId: String?,
     onSearchQueryChanged: (String) -> Unit,
     onBack: () -> Unit,
-    onSendMessage: (String, MultipartBody.Part?) -> Unit,
-    onEditMessage: (String, String) -> Unit,
+    onSendMessage: suspend (String, MultipartBody.Part?) -> Boolean,
+    onEditMessage: suspend (String, String) -> Boolean,
     onDeleteMessage: (String) -> Unit,
     isOnline: Boolean,
     isTyping: Boolean,
@@ -299,6 +349,10 @@ private fun ConversationContent(
     }
 
     var isDetailsSheetOpen by remember {
+        mutableStateOf(false)
+    }
+
+    var isSubmitting by remember {
         mutableStateOf(false)
     }
 
@@ -768,188 +822,301 @@ private fun ConversationContent(
         )
 
         if (selectedImageUri != null) {
-
             Box(
-                modifier = Modifier.size(110.dp)
+                modifier = Modifier
+                    .padding(bottom = 8.dp)
+                    .size(100.dp)
             ) {
-
                 AsyncImage(
                     model = selectedImageUri,
-                    contentDescription = "Selected image",
+                    contentDescription = "Selected image preview",
                     modifier = Modifier
-                        .size(100.dp)
-                        .clip(RoundedCornerShape(12.dp)),
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(12.dp)),
                     contentScale = ContentScale.Crop
                 )
 
-                TextButton(
+                IconButton(
                     onClick = {
                         selectedImageUri = null
                     },
-                    modifier = Modifier.align(Alignment.TopEnd)
+                    modifier = Modifier
+                        .size(28.dp)
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .background(Color(0xCC000000), CircleShape)
                 ) {
-                    Text("X")
+                    Icon(
+                        imageVector = CloseIcon,
+                        contentDescription = "Remove attachment",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
         }
 
         if (editingMessageId != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = Color(0x0CFFFFFF),
+                border = BorderStroke(1.dp, Color(0x14FFFFFF))
             ) {
-                Text("Editing message")
-
-                TextButton(
-                    onClick = {
-                        editingMessageId = null
-                        messageText = ""
-                    }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Cancel")
+                    Text(
+                        text = "Editing message",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFFA1A1AA)
+                    )
+
+                    TextButton(
+                        onClick = {
+                            editingMessageId = null
+                            messageText = ""
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "Cancel",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFFF87171)
+                        )
+                    }
                 }
             }
         }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.Bottom
         ) {
-
-            TextButton(
-                onClick = {
-                    imagePickerLauncher.launch(
-                        PickVisualMediaRequest(
-                            ActivityResultContracts.PickVisualMedia.ImageOnly
-                        )
-                    )
-                },
-                enabled = editingMessageId == null
-            ) {
-                Text("Image", color = Color(0xFFA1A1AA))
-            }
-
-            OutlinedTextField(
-                value = messageText,
-                onValueChange = { newValue ->
-
-                    messageText = newValue
-
-                    // Cancel the previous stop-typing timer
-                    typingJob?.cancel()
-
-                    if (newValue.isNotBlank()) {
-
-                        onTyping(user._id)
-
-                        // If there are no more keystrokes for 1 second,
-                        // consider the user to have stopped typing
-                        typingJob = scope.launch {
-                            delay(1000)
-                            onStopTyping(user._id)
-                        }
-
-                    } else {
-                        onStopTyping(user._id)
-                    }
-                },
+            Surface(
                 modifier = Modifier
                     .weight(1f)
-                    .contentReceiver(receiveContentListener),
-                placeholder = {
-                    Text(
-                        if (editingMessageId != null) {
-                            "Edit message..."
-                        } else {
-                            "Type a message..."
-                        },
-                        color = Color(0xFF71717A)
-                    )
-                },
-                singleLine = false,
-                minLines = 1,
-                maxLines = 4,
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color(0x0CFFFFFF),
-                    unfocusedContainerColor = Color(0x0CFFFFFF),
-                    focusedBorderColor = Color(0x21FFFFFF),
-                    unfocusedBorderColor = Color(0x14FFFFFF),
-                    focusedTextColor = Color(0xFFF5F5F7),
-                    unfocusedTextColor = Color(0xFFF5F5F7)
-                ),
-                keyboardOptions = KeyboardOptions(
-                    imeAction = ImeAction.Default
-                )
-            )
-
-            Spacer(
-                modifier = Modifier.width(8.dp)
-            )
-
-            val canSubmit = messageText.isNotBlank() || selectedImageUri != null || editingMessageId != null
-
-            Button(
-                onClick = {
-                    val messageId = editingMessageId
-
-                    if (messageId != null) {
-
-                        if (messageText.isNotBlank()) {
-                            onEditMessage(
-                                messageId,
-                                messageText.trim()
-                            )
-
-                            editingMessageId = null
-                            messageText = ""
-                        }
-
-                    } else if (
-                        messageText.isNotBlank() ||
-                        selectedImageUri != null
-                    ) {
-
-                        typingJob?.cancel()
-                        onStopTyping(user._id)
-
-                        val imagePart = selectedImageUri?.let { uri ->
-                            uriToMultipart(
-                                context = context,
-                                uri = uri
-                            )
-                        }
-
-                        onSendMessage(
-                            messageText,
-                            imagePart
-                        )
-
-                        messageText = ""
-                        selectedImageUri = null
-                    }
-                },
-                enabled = canSubmit,
-                shape = RoundedCornerShape(15.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.Transparent,
-                    disabledContainerColor = Color(0x0DFFFFFF)
-                ),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                modifier = Modifier
-                    .height(48.dp)
-                    .background(
-                        brush = if (canSubmit) {
-                            Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF6366F1)))
-                        } else {
-                            Brush.linearGradient(listOf(Color(0x0DFFFFFF), Color(0x0DFFFFFF)))
-                        },
-                        shape = RoundedCornerShape(15.dp)
-                    )
+                    .defaultMinSize(minHeight = 52.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = Color(0x0CFFFFFF),
+                border = BorderStroke(1.dp, Color(0x14FFFFFF))
             ) {
-                Text(
-                    if (editingMessageId != null) "Save" else "Send",
-                    color = if (canSubmit) Color.White else Color(0xFF71717A)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = editingMessageId == null && !isSubmitting) {
+                                imagePickerLauncher.launch(
+                                    PickVisualMediaRequest(
+                                        ActivityResultContracts.PickVisualMedia.ImageOnly
+                                    )
+                                )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = ImageIcon,
+                            contentDescription = "Attach image",
+                            tint = if (editingMessageId == null && !isSubmitting) Color(0xFFA1A1AA) else Color(0xFF52525B),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    BasicTextField(
+                        value = messageText,
+                        onValueChange = { newValue ->
+                            messageText = newValue
+
+                            typingJob?.cancel()
+
+                            if (newValue.isNotBlank()) {
+                                onTyping(user._id)
+                                typingJob = scope.launch {
+                                    delay(1000)
+                                    onStopTyping(user._id)
+                                }
+                            } else {
+                                onStopTyping(user._id)
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 8.dp, vertical = 12.dp)
+                            .contentReceiver(receiveContentListener),
+                        enabled = !isSubmitting,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            color = Color(0xFFF5F5F7),
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp
+                        ),
+                        cursorBrush = SolidColor(Color(0xFF8B5CF6)),
+                        maxLines = 4,
+                        decorationBox = { innerTextField ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 22.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                if (messageText.isEmpty()) {
+                                    Text(
+                                        text = if (editingMessageId != null) "Edit message..." else "Message...",
+                                        color = Color(0xFF71717A),
+                                        fontSize = 15.sp,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontSize = 15.sp,
+                                            lineHeight = 22.sp
+                                        )
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        }
+                    )
+                }
+            }
+
+            val canSubmit = if (editingMessageId != null) {
+                messageText.isNotBlank()
+            } else {
+                messageText.isNotBlank() || selectedImageUri != null
+            }
+
+            if (editingMessageId != null) {
+                Button(
+                    onClick = {
+                        val messageId = editingMessageId
+                        if (messageId != null && messageText.isNotBlank() && !isSubmitting) {
+                            isSubmitting = true
+                            scope.launch {
+                                try {
+                                    val success = onEditMessage(messageId, messageText.trim())
+                                    if (success) {
+                                        editingMessageId = null
+                                        messageText = ""
+                                    } else {
+                                        snackbarHostState.showSnackbar("Failed to edit message. Please try again.")
+                                    }
+                                } catch (e: Exception) {
+                                    if (e is CancellationException) throw e
+                                    snackbarHostState.showSnackbar("Failed to edit message. Please try again.")
+                                } finally {
+                                    isSubmitting = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = canSubmit && !isSubmitting,
+                    shape = RoundedCornerShape(20.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Transparent,
+                        disabledContainerColor = Color(0x0CFFFFFF)
+                    ),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    modifier = Modifier
+                        .height(52.dp)
+                        .background(
+                            brush = if (canSubmit && !isSubmitting) {
+                                Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF6366F1)))
+                            } else {
+                                Brush.linearGradient(listOf(Color(0x0CFFFFFF), Color(0x0CFFFFFF)))
+                            },
+                            shape = RoundedCornerShape(20.dp)
+                        )
+                ) {
+                    if (isSubmitting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text(
+                            text = "Save",
+                            color = if (canSubmit) Color.White else Color(0xFF52525B),
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .then(
+                            if (canSubmit && !isSubmitting) {
+                                Modifier.background(
+                                    brush = Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF6366F1))),
+                                    shape = RoundedCornerShape(20.dp)
+                                )
+                            } else {
+                                Modifier.background(Color(0x0CFFFFFF))
+                            }
+                        )
+                        .clickable(enabled = canSubmit && !isSubmitting) {
+                            if ((messageText.isNotBlank() || selectedImageUri != null) && !isSubmitting) {
+                                isSubmitting = true
+
+                                typingJob?.cancel()
+                                onStopTyping(user._id)
+
+                                val imageUriToUpload = selectedImageUri
+                                val textToSend = messageText
+
+                                scope.launch {
+                                    try {
+                                        val imagePart = imageUriToUpload?.let { uri ->
+                                            uriToMultipart(context = context, uri = uri)
+                                        }
+
+                                        val success = onSendMessage(textToSend, imagePart)
+
+                                        if (success) {
+                                            messageText = ""
+                                            selectedImageUri = null
+                                        } else {
+                                            snackbarHostState.showSnackbar("Failed to send message. Please try again.")
+                                        }
+                                    } catch (e: Exception) {
+                                        if (e is CancellationException) throw e
+                                        snackbarHostState.showSnackbar("Failed to send message. Please try again.")
+                                    } finally {
+                                        isSubmitting = false
+                                    }
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isSubmitting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = SendIcon,
+                            contentDescription = "Send message",
+                            tint = if (canSubmit && !isSubmitting) Color.White else Color(0xFF52525B),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
         }
 
