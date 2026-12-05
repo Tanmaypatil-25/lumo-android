@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -69,11 +70,19 @@ fun ConversationDetailsSheet(
 
             Spacer(modifier = Modifier.height(24.dp))
 
+            val profilePicUrl = user.profilePic
             UserAvatar(
-                profilePicUrl = user.profilePic,
+                profilePicUrl = profilePicUrl,
                 fullName = user.fullName,
                 size = 80.dp,
-                textStyle = MaterialTheme.typography.headlineMedium
+                textStyle = MaterialTheme.typography.headlineMedium,
+                modifier = if (!profilePicUrl.isNullOrBlank()) {
+                    Modifier.clickable {
+                        onImageClick(profilePicUrl)
+                    }
+                } else {
+                    Modifier
+                }
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -112,7 +121,10 @@ fun ConversationDetailsSheet(
                 text = if (!user.bio.isNullOrBlank()) user.bio else "No bio provided",
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (!user.bio.isNullOrBlank()) Color(0xFFA1A1AA) else Color(0xFF71717A),
-                modifier = Modifier.padding(horizontal = 16.dp)
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
             )
 
             Spacer(modifier = Modifier.height(24.dp))
