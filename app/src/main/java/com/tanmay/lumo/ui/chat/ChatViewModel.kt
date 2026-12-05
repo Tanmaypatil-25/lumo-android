@@ -67,6 +67,26 @@ class ChatViewModel : ViewModel() {
 
     private var conversationGeneration = 0
     private var usersGeneration = 0
+    private var socketSessionGeneration = 0
+    private var currentUserId: String? = null
+    private val sessionLock = Any()
+
+    fun setLoggedInUserId(userId: String?) {
+        synchronized(sessionLock) {
+            if (this.currentUserId != userId) {
+                this.currentUserId = userId
+                socketSessionGeneration++
+                val newSessionGen = socketSessionGeneration
+                if (userId != null) {
+                    setupSocketListeners(newSessionGen)
+                }
+            }
+        }
+    }
+
+    private fun isSessionValid(sessionGen: Int): Boolean {
+        return currentUserId != null && socketSessionGeneration == sessionGen
+    }
 
     private var cachedUsers: List<User>? = null
     private var cachedUnseenMessages: Map<String, Int> = emptyMap()
@@ -118,6 +138,36 @@ class ChatViewModel : ViewModel() {
                 nextCursor = nextCursor
             )
         }
+    }
+
+    private fun updateCachedConversationIfExists(
+        conversationUserId: String,
+        updateBlock: (CachedConversation) -> CachedConversation
+    ) {
+        val cached = cachedConversations[conversationUserId] ?: return
+        val updated = updateBlock(cached)
+        cachedConversations[conversationUserId] = updated
+
+        val activeState = _conversationState.value
+        if (activeState is ConversationUiState.Success && activeState.selectedUser._id == conversationUserId) {
+            _conversationState.value = activeState.copy(
+                selectedUser = activeState.selectedUser,
+                messages = updated.messages,
+                hasMore = updated.hasMore,
+                nextCursor = updated.nextCursor
+            )
+        }
+    }
+
+    private fun findConversationUserIdForMessage(messageId: String): String? {
+        val activeState = _conversationState.value
+        if (activeState is ConversationUiState.Success && activeState.messages.any { it._id == messageId }) {
+            return activeState.selectedUser._id
+        }
+
+        return cachedConversations.entries.firstOrNull { (_, cached) ->
+            cached.messages.any { it._id == messageId }
+        }?.key
     }
 
     private fun trimConversationCache() {
@@ -275,133 +325,160 @@ class ChatViewModel : ViewModel() {
     private var searchJob: Job? = null
 
     init {
+        setupSocketListeners(socketSessionGeneration)
+    }
+
+    private fun setupSocketListeners(sessionGen: Int) {
         SocketManager.setOnNewMessageListener { message ->
+            synchronized(sessionLock) {
+                if (!isSessionValid(sessionGen)) return@setOnNewMessageListener
 
-            val currentConversation = _conversationState.value
-
-            if (
-                currentConversation is ConversationUiState.Success &&
-                message.senderId == currentConversation.selectedUser._id
-            ) {
-
-                val alreadyExists = currentConversation.messages.any {
-                    it._id == message._id
-                }
-
-                if (!alreadyExists) {
-                    _conversationState.value = currentConversation.copy(
-                        messages = currentConversation.messages + message
-                    )
-                }
-
-                viewModelScope.launch {
-                    try {
-                        repository.markMessageAsSeen(message._id)
-                    } catch (e: Exception) {
-                        // Handle later
-                    }
-                }
-
-            } else {
-
-                val currentCount = cachedUnseenMessages[message.senderId] ?: 0
-                val newCount = currentCount + 1
-                cachedUnseenMessages = cachedUnseenMessages + (message.senderId to newCount)
-
-                if (cachedUsers != null) {
-                    _uiState.value = ChatUiState.Success(
-                        users = cachedUsers!!,
-                        unseenMessages = cachedUnseenMessages
-                    )
+                val activeUserId = currentUserId ?: return@setOnNewMessageListener
+                val conversationUserId = if (message.senderId == activeUserId) {
+                    message.receiverId
                 } else {
-                    val currentUsersState = _uiState.value
-                    if (currentUsersState is ChatUiState.Success) {
-                        _uiState.value = currentUsersState.copy(
+                    message.senderId
+                }
+
+                val isIncoming = message.senderId != activeUserId
+                val activeState = _conversationState.value
+                val isCurrentActiveChat = activeState is ConversationUiState.Success &&
+                        activeState.selectedUser._id == conversationUserId
+
+                if (isCurrentActiveChat && activeState is ConversationUiState.Success) {
+                    val currentMessages = activeState.messages
+                    val alreadyExists = currentMessages.any { it._id == message._id }
+
+                    if (!alreadyExists) {
+                        val updatedMessages = currentMessages + message
+                        updateConversationCacheAndState(
+                            targetUser = activeState.selectedUser,
+                            messages = updatedMessages,
+                            hasMore = activeState.hasMore,
+                            nextCursor = activeState.nextCursor
+                        )
+                    }
+
+                    if (isIncoming) {
+                        viewModelScope.launch {
+                            val valid = synchronized(sessionLock) {
+                                isSessionValid(sessionGen)
+                            }
+                            if (!valid) return@launch
+
+                            try {
+                                repository.markMessageAsSeen(message._id)
+                            } catch (e: Exception) {
+                                // Handle later
+                            }
+                        }
+                    }
+                } else {
+                    if (isIncoming) {
+                        val currentCount = cachedUnseenMessages[conversationUserId] ?: 0
+                        val newCount = currentCount + 1
+                        cachedUnseenMessages = cachedUnseenMessages + (conversationUserId to newCount)
+                    }
+
+                    updateCachedConversationIfExists(conversationUserId) { cached ->
+                        val alreadyExists = cached.messages.any { it._id == message._id }
+                        if (!alreadyExists) {
+                            cached.copy(messages = cached.messages + message)
+                        } else {
+                            cached
+                        }
+                    }
+
+                    if (cachedUsers != null) {
+                        _uiState.value = ChatUiState.Success(
+                            users = cachedUsers!!,
                             unseenMessages = cachedUnseenMessages
                         )
+                    } else {
+                        val currentUsersState = _uiState.value
+                        if (currentUsersState is ChatUiState.Success) {
+                            _uiState.value = currentUsersState.copy(
+                                unseenMessages = cachedUnseenMessages
+                            )
+                        }
                     }
                 }
             }
         }
 
         SocketManager.setOnMessageEditedListener { messageId, text, edited ->
-            val currentState = _conversationState.value
+            synchronized(sessionLock) {
+                if (!isSessionValid(sessionGen)) return@setOnMessageEditedListener
 
-            if (currentState is ConversationUiState.Success) {
-                val updatedMessages = currentState.messages.map { message ->
-                    if (message._id == messageId) {
-                        val editedMsg = message.copy(
-                            text = text,
-                            edited = edited
-                        )
-                        localEditedMessages[messageId] = editedMsg
-                        editedMsg
-                    } else {
-                        message
+                val targetUserId = findConversationUserIdForMessage(messageId) ?: return@setOnMessageEditedListener
+
+                updateCachedConversationIfExists(targetUserId) { cached ->
+                    val updatedMessages = cached.messages.map { msg ->
+                        if (msg._id == messageId) {
+                            val editedMsg = msg.copy(text = text, edited = edited)
+                            localEditedMessages[messageId] = editedMsg
+                            editedMsg
+                        } else {
+                            msg
+                        }
                     }
+                    cached.copy(messages = updatedMessages)
                 }
-
-                updateConversationCacheAndState(
-                    targetUser = currentState.selectedUser,
-                    messages = updatedMessages,
-                    hasMore = currentState.hasMore,
-                    nextCursor = currentState.nextCursor
-                )
             }
         }
 
         SocketManager.setOnMessageDeletedListener { messageId ->
-            val currentState = _conversationState.value
+            synchronized(sessionLock) {
+                if (!isSessionValid(sessionGen)) return@setOnMessageDeletedListener
 
-            if (currentState is ConversationUiState.Success) {
-                val targetUserId = currentState.selectedUser._id
+                val targetUserId = findConversationUserIdForMessage(messageId) ?: return@setOnMessageDeletedListener
+
                 markMessageDeleted(targetUserId, messageId)
-
-                val updatedMessages = currentState.messages.filter { message ->
-                    message._id != messageId
+                updateCachedConversationIfExists(targetUserId) { cached ->
+                    val updatedMessages = cached.messages.filter { it._id != messageId }
+                    cached.copy(messages = updatedMessages)
                 }
-
-                updateConversationCacheAndState(
-                    targetUser = currentState.selectedUser,
-                    messages = updatedMessages,
-                    hasMore = currentState.hasMore,
-                    nextCursor = currentState.nextCursor
-                )
             }
         }
 
         SocketManager.setOnMessageSeenListener { messageId ->
+            synchronized(sessionLock) {
+                if (!isSessionValid(sessionGen)) return@setOnMessageSeenListener
 
-            val currentState = _conversationState.value
+                val targetUserId = findConversationUserIdForMessage(messageId) ?: return@setOnMessageSeenListener
 
-            if (currentState is ConversationUiState.Success) {
-
-                val updatedMessages = currentState.messages.map { message ->
-
-                    if (message._id == messageId) {
-                        message.copy(seen = true)
-                    } else {
-                        message
+                updateCachedConversationIfExists(targetUserId) { cached ->
+                    val updatedMessages = cached.messages.map { msg ->
+                        if (msg._id == messageId) {
+                            msg.copy(seen = true)
+                        } else {
+                            msg
+                        }
                     }
+                    cached.copy(messages = updatedMessages)
                 }
-
-                _conversationState.value = currentState.copy(
-                    messages = updatedMessages
-                )
             }
         }
 
         SocketManager.setOnOnlineUsersListener { users ->
-
-            _onlineUsers.value = users.toSet()
+            synchronized(sessionLock) {
+                if (!isSessionValid(sessionGen)) return@setOnOnlineUsersListener
+                _onlineUsers.value = users.toSet()
+            }
         }
 
         SocketManager.setOnTypingListener { userId ->
-            _typingUsers.value = _typingUsers.value + userId
+            synchronized(sessionLock) {
+                if (!isSessionValid(sessionGen)) return@setOnTypingListener
+                _typingUsers.value = _typingUsers.value + userId
+            }
         }
 
         SocketManager.setOnStopTypingListener { userId ->
-            _typingUsers.value = _typingUsers.value - userId
+            synchronized(sessionLock) {
+                if (!isSessionValid(sessionGen)) return@setOnStopTypingListener
+                _typingUsers.value = _typingUsers.value - userId
+            }
         }
     }
 
@@ -460,19 +537,23 @@ class ChatViewModel : ViewModel() {
     }
 
     fun clearUserCache() {
-        usersGeneration++
-        conversationGeneration++
-        getUsersJob?.cancel()
-        getUsersJob = null
-        isFetchingUsers = false
-        activeRefreshGenerations.clear()
-        pendingDeletedMessageIds.clear()
-        localEditedMessages.clear()
-        cachedUsers = null
-        cachedUnseenMessages = emptyMap()
-        cachedConversations.clear()
-        _uiState.value = ChatUiState.Idle
-        _conversationState.value = ConversationUiState.Idle
+        synchronized(sessionLock) {
+            socketSessionGeneration++
+            currentUserId = null
+            usersGeneration++
+            conversationGeneration++
+            getUsersJob?.cancel()
+            getUsersJob = null
+            isFetchingUsers = false
+            activeRefreshGenerations.clear()
+            pendingDeletedMessageIds.clear()
+            localEditedMessages.clear()
+            cachedUsers = null
+            cachedUnseenMessages = emptyMap()
+            cachedConversations.clear()
+            _uiState.value = ChatUiState.Idle
+            _conversationState.value = ConversationUiState.Idle
+        }
     }
 
     fun selectUser(user: User) {

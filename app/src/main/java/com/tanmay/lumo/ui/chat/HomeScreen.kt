@@ -280,6 +280,12 @@ fun HomeScreen(
     var searchQuery by remember { mutableStateOf("") }
     var isMenuOpen by remember { mutableStateOf(false) }
 
+    LaunchedEffect(currentUser?._id) {
+        if (currentUser?._id != null) {
+            chatViewModel.setLoggedInUserId(currentUser._id)
+        }
+    }
+
     LaunchedEffect(Unit) {
         chatViewModel.getUsers()
     }
