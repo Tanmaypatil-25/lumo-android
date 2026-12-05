@@ -3,10 +3,12 @@ package com.tanmay.lumo.data.remote
 import android.content.Context
 import com.tanmay.lumo.BuildConfig
 import com.tanmay.lumo.data.local.SessionManager
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.converter.scalars.ScalarsConverterFactory
+import java.util.concurrent.TimeUnit
 
 object RetrofitClient {
 
@@ -27,9 +29,24 @@ object RetrofitClient {
             sessionManager
         )
 
-        val okHttpClient = OkHttpClient.Builder()
+        val connectionPool = ConnectionPool(
+            maxIdleConnections = 5,
+            keepAliveDuration = 5,
+            timeUnit = TimeUnit.MINUTES
+        )
+
+        val okHttpClientBuilder = OkHttpClient.Builder()
             .addInterceptor(authInterceptor)
-            .build()
+            .connectionPool(connectionPool)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+
+        if (BuildConfig.DEBUG) {
+            okHttpClientBuilder.addInterceptor(NetworkDiagnosticsInterceptor())
+        }
+
+        val okHttpClient = okHttpClientBuilder.build()
 
         apiService = Retrofit.Builder()
             .baseUrl(BASE_URL)
