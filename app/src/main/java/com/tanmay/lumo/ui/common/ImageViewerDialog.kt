@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -15,6 +16,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.SubcomposeAsyncImage
+import com.tanmay.lumo.util.CloudinaryImageUrl
+import com.tanmay.lumo.util.ImageTransformationProfile
 
 private val CloseIcon: ImageVector
     get() = ImageVector.Builder(
@@ -46,6 +49,13 @@ fun ImageViewerDialog(
     imageUrl: String,
     onDismiss: () -> Unit
 ) {
+    val transformedUrl = remember(imageUrl) {
+        CloudinaryImageUrl.getTransformedUrl(
+            imageUrl,
+            ImageTransformationProfile.FULLSCREEN
+        )
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -58,7 +68,7 @@ fun ImageViewerDialog(
                 .background(Color.Black)
         ) {
             SubcomposeAsyncImage(
-                model = imageUrl,
+                model = transformedUrl,
                 contentDescription = "Full size image",
                 modifier = Modifier
                     .fillMaxSize()

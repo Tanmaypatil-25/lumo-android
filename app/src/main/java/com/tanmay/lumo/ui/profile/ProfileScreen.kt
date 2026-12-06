@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.tanmay.lumo.util.CloudinaryImageUrl
+import com.tanmay.lumo.util.ImageTransformationProfile
 import com.tanmay.lumo.data.model.User
 import java.util.Locale
 
@@ -327,8 +329,14 @@ fun ProfileScreen(
                 ) {
                     val currentImageModel = state.selectedImageUri?.toString() ?: state.profilePicUrl
                     if (currentImageModel != null) {
+                        val transformedModel = remember(currentImageModel) {
+                            CloudinaryImageUrl.getTransformedUrl(
+                                currentImageModel,
+                                ImageTransformationProfile.AVATAR_LARGE
+                            )
+                        }
                         AsyncImage(
-                            model = currentImageModel,
+                            model = transformedModel,
                             contentDescription = "Profile photo",
                             modifier = Modifier
                                 .size(64.dp)
@@ -686,8 +694,14 @@ fun ProfileScreen(
                 ) {
                     val previewModel = state.selectedImageUri?.toString() ?: state.profilePicUrl
                     if (previewModel != null) {
+                        val transformedPreviewModel = remember(previewModel) {
+                            CloudinaryImageUrl.getTransformedUrl(
+                                previewModel,
+                                ImageTransformationProfile.AVATAR_LARGE
+                            )
+                        }
                         AsyncImage(
-                            model = previewModel,
+                            model = transformedPreviewModel,
                             contentDescription = "Profile preview",
                             modifier = Modifier
                                 .size(72.dp)

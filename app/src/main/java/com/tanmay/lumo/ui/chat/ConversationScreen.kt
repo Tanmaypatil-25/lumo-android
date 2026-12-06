@@ -36,6 +36,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import coil3.compose.AsyncImage
+import com.tanmay.lumo.util.CloudinaryImageUrl
+import com.tanmay.lumo.util.ImageTransformationProfile
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1596,8 +1598,15 @@ private fun MessageItem(
 
                     if (!message.image.isNullOrBlank()) {
 
+                        val transformedImageUrl = remember(message.image) {
+                            CloudinaryImageUrl.getTransformedUrl(
+                                message.image,
+                                ImageTransformationProfile.CHAT_BUBBLE
+                            )
+                        }
+
                         AsyncImage(
-                            model = message.image,
+                            model = transformedImageUrl,
                             contentDescription = "Message image",
                             modifier = Modifier
                                 .width(220.dp)

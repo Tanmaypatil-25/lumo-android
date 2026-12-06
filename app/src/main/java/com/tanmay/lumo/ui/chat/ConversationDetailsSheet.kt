@@ -21,6 +21,8 @@ import coil3.compose.AsyncImage
 import com.tanmay.lumo.data.model.Message
 import com.tanmay.lumo.data.model.User
 import com.tanmay.lumo.ui.common.UserAvatar
+import com.tanmay.lumo.util.CloudinaryImageUrl
+import com.tanmay.lumo.util.ImageTransformationProfile
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -172,8 +174,14 @@ fun ConversationDetailsSheet(
                         items = sharedImages,
                         key = { message -> message._id }
                     ) { message ->
+                        val transformedImageUrl = remember(message.image) {
+                            CloudinaryImageUrl.getTransformedUrl(
+                                message.image,
+                                ImageTransformationProfile.GRID_THUMBNAIL
+                            )
+                        }
                         AsyncImage(
-                            model = message.image,
+                            model = transformedImageUrl,
                             contentDescription = "Shared media item",
                             modifier = Modifier
                                 .fillMaxWidth()
