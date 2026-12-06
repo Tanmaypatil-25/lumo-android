@@ -43,9 +43,15 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import android.content.Context
+import android.content.ContentResolver
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
+import okio.BufferedSink
+import okio.source
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Brush
@@ -1177,7 +1183,9 @@ private fun ConversationContent(
                                         }
 
                                         val imagePart = imageUriToUpload?.let { uri ->
-                                            uriToMultipart(context = context, uri = uri)
+                                            withContext(Dispatchers.IO) {
+                                                uriToMultipart(context = context, uri = uri)
+                                            }
                                         }
 
                                         val success = onSendMessage(textToSend, imagePart)
@@ -1765,6 +1773,36 @@ private fun MessageItem(
     }
 }
 
+private class ContentUriRequestBody(
+    private val contentResolver: ContentResolver,
+    private val uri: Uri,
+    private val mediaType: okhttp3.MediaType?
+) : RequestBody() {
+
+    override fun contentType(): okhttp3.MediaType? = mediaType
+
+    override fun contentLength(): Long {
+        return try {
+            contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                val len = afd.length
+                if (len >= 0) len else -1L
+            } ?: -1L
+        } catch (e: Exception) {
+            -1L
+        }
+    }
+
+    override fun writeTo(sink: BufferedSink) {
+        val inputStream = contentResolver.openInputStream(uri)
+            ?: throw IOException("Unable to open input stream for $uri")
+
+        inputStream.use { stream ->
+            val source = stream.source()
+            sink.writeAll(source)
+        }
+    }
+}
+
 private fun uriToMultipart(
     context: Context,
     uri: Uri
@@ -1775,15 +1813,12 @@ private fun uriToMultipart(
     val mimeType =
         contentResolver.getType(uri) ?: "image/jpeg"
 
-    val inputStream =
-        contentResolver.openInputStream(uri) ?: return null
+    val mediaType = mimeType.toMediaTypeOrNull()
 
-    val bytes = inputStream.use {
-        it.readBytes()
-    }
-
-    val requestBody = bytes.toRequestBody(
-        mimeType.toMediaTypeOrNull()
+    val requestBody = ContentUriRequestBody(
+        contentResolver = contentResolver,
+        uri = uri,
+        mediaType = mediaType
     )
 
     return MultipartBody.Part.createFormData(

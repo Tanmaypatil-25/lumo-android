@@ -10,10 +10,14 @@ import com.tanmay.lumo.data.remote.RetrofitClient
 import com.tanmay.lumo.data.repository.AuthRepository
 import com.tanmay.lumo.util.ProfileImageResult
 import com.tanmay.lumo.util.ProfileImageUtil
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ProfileViewModel(
     private val repository: AuthRepository = AuthRepository(RetrofitClient.api)
@@ -56,36 +60,50 @@ class ProfileViewModel(
         )
     }
 
+    private var imageProcessingJob: Job? = null
+
     fun onImageSelected(context: Context, uri: Uri) {
-        when (val result = ProfileImageUtil.processAndConvertImage(context, uri)) {
-            is ProfileImageResult.Success -> {
-                _uiState.value = _uiState.value.copy(
-                    selectedImageUri = uri,
-                    base64ProfilePic = result.dataUri,
-                    imageError = null
-                )
-            }
-            is ProfileImageResult.FileTooLarge -> {
-                _uiState.value = _uiState.value.copy(
-                    imageError = "Image must be smaller than 2 MB"
-                )
-            }
-            is ProfileImageResult.UnsupportedFormat -> {
-                _uiState.value = _uiState.value.copy(
-                    imageError = "Only JPG, PNG, and WebP images are allowed"
-                )
-            }
-            is ProfileImageResult.InvalidUri -> {
-                _uiState.value = _uiState.value.copy(
-                    imageError = "Invalid image file"
-                )
-            }
-            is ProfileImageResult.Failure -> {
-                _uiState.value = _uiState.value.copy(
-                    imageError = result.message
-                )
+        imageProcessingJob?.cancel()
+
+        var currentJob: Job? = null
+        currentJob = viewModelScope.launch(Dispatchers.IO) {
+            val result = ProfileImageUtil.processAndConvertImage(context, uri)
+            if (!isActive) return@launch
+
+            withContext(Dispatchers.Main) {
+                if (!isActive) return@withContext
+                when (result) {
+                    is ProfileImageResult.Success -> {
+                        _uiState.value = _uiState.value.copy(
+                            selectedImageUri = uri,
+                            base64ProfilePic = result.dataUri,
+                            imageError = null
+                        )
+                    }
+                    is ProfileImageResult.FileTooLarge -> {
+                        _uiState.value = _uiState.value.copy(
+                            imageError = "Image must be smaller than 2 MB"
+                        )
+                    }
+                    is ProfileImageResult.UnsupportedFormat -> {
+                        _uiState.value = _uiState.value.copy(
+                            imageError = "Only JPG, PNG, and WebP images are allowed"
+                        )
+                    }
+                    is ProfileImageResult.InvalidUri -> {
+                        _uiState.value = _uiState.value.copy(
+                            imageError = "Invalid image file"
+                        )
+                    }
+                    is ProfileImageResult.Failure -> {
+                        _uiState.value = _uiState.value.copy(
+                            imageError = result.message
+                        )
+                    }
+                }
             }
         }
+        imageProcessingJob = currentJob
     }
 
     fun clearSelectedImage() {
