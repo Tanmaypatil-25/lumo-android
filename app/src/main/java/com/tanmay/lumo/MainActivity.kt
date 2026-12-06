@@ -41,8 +41,6 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
 
-        RetrofitClient.initialize(applicationContext)
-
         setContent {
 
             LumoTheme {

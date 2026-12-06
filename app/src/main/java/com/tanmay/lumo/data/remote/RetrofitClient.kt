@@ -15,9 +15,13 @@ object RetrofitClient {
     private const val BASE_URL = BuildConfig.BASE_URL
 
     private lateinit var apiService: ApiService
+    private lateinit var sharedOkHttpClient: OkHttpClient
 
     val api: ApiService
         get() = apiService
+
+    val okHttpClient: OkHttpClient
+        get() = sharedOkHttpClient
 
     fun initialize(context: Context) {
 
@@ -46,11 +50,12 @@ object RetrofitClient {
             okHttpClientBuilder.addInterceptor(NetworkDiagnosticsInterceptor())
         }
 
-        val okHttpClient = okHttpClientBuilder.build()
+        val client = okHttpClientBuilder.build()
+        sharedOkHttpClient = client
 
         apiService = Retrofit.Builder()
             .baseUrl(BASE_URL)
-            .client(okHttpClient)
+            .client(client)
             .addConverterFactory(
                 ScalarsConverterFactory.create()
             )
