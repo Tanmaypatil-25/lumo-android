@@ -1,13 +1,17 @@
 package com.tanmay.lumo.ui.common
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -15,10 +19,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import com.tanmay.lumo.util.CloudinaryImageUrl
 import com.tanmay.lumo.util.ImageTransformationProfile
-import java.util.Locale
 
 @Composable
 fun UserAvatar(
@@ -41,28 +45,32 @@ fun UserAvatar(
     }
 
     if (!transformedUrl.isNullOrBlank()) {
-        SubcomposeAsyncImage(
-            model = transformedUrl,
-            contentDescription = "Avatar for $fullName",
+        Box(
             modifier = modifier
                 .size(size)
                 .clip(CircleShape),
-            contentScale = ContentScale.Crop,
-            loading = {
-                FallbackAvatar(
-                    initial = initial,
-                    size = size,
-                    textStyle = textStyle
-                )
-            },
-            error = {
+            contentAlignment = Alignment.Center
+        ) {
+            var isSuccess by remember(transformedUrl) { mutableStateOf(false) }
+
+            if (!isSuccess) {
                 FallbackAvatar(
                     initial = initial,
                     size = size,
                     textStyle = textStyle
                 )
             }
-        )
+
+            AsyncImage(
+                model = transformedUrl,
+                contentDescription = "Avatar for $fullName",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                onState = { state ->
+                    isSuccess = state is AsyncImagePainter.State.Success
+                }
+            )
+        }
     } else {
         FallbackAvatar(
             initial = initial,

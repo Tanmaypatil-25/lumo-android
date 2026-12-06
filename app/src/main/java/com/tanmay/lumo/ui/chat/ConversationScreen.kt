@@ -1612,6 +1612,7 @@ private fun MessageItem(
                                 .width(220.dp)
                                 .height(220.dp)
                                 .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0x1AFFFFFF))
                                 .combinedClickable(
                                     onClick = {
                                         onImageClick(message.image)
