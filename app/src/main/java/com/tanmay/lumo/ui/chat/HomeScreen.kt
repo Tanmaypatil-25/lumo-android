@@ -18,7 +18,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +25,10 @@ import com.tanmay.lumo.data.model.User
 import androidx.compose.ui.platform.LocalContext
 import com.tanmay.lumo.util.NetworkObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tanmay.lumo.ui.common.LumoButton
+import com.tanmay.lumo.ui.common.LumoGlassCard
+import com.tanmay.lumo.ui.common.LumoTextField
+import com.tanmay.lumo.ui.common.OnlineStatusBadge
 import com.tanmay.lumo.ui.common.UserAvatar
 import com.tanmay.lumo.ui.profile.ProfileScreen
 import com.tanmay.lumo.ui.profile.ProfileViewModel
@@ -380,7 +383,7 @@ fun HomeScreen(
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = Color(0xFFF5F5F7)
+                    color = MaterialTheme.colorScheme.onBackground
                 )
             }
 
@@ -391,7 +394,7 @@ fun HomeScreen(
                     Icon(
                         imageVector = MoreVerticalIcon,
                         contentDescription = "More options",
-                        tint = Color(0xFFA1A1AA)
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
@@ -399,8 +402,8 @@ fun HomeScreen(
                     expanded = isMenuOpen,
                     onDismissRequest = { isMenuOpen = false },
                     modifier = Modifier
-                        .background(Color(0xFF121318))
-                        .border(BorderStroke(1.dp, Color(0x14FFFFFF)), RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), RoundedCornerShape(12.dp))
                 ) {
                     DropdownMenuItem(
                         text = {
@@ -411,12 +414,12 @@ fun HomeScreen(
                                 Icon(
                                     imageVector = EditIcon,
                                     contentDescription = null,
-                                    tint = Color(0xFFF5F5F7),
+                                    tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
                                     text = "Edit Profile",
-                                    color = Color(0xFFF5F5F7),
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                             }
@@ -436,12 +439,12 @@ fun HomeScreen(
                                 Icon(
                                     imageVector = LogOutIcon,
                                     contentDescription = null,
-                                    tint = Color(0xFFF87171),
+                                    tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
                                     text = "Logout",
-                                    color = Color(0xFFF87171),
+                                    color = MaterialTheme.colorScheme.error,
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                             }
@@ -474,14 +477,14 @@ fun HomeScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         CircularProgressIndicator(
-                            color = Color(0xFF8B5CF6),
+                            color = MaterialTheme.colorScheme.primary,
                             strokeWidth = 3.dp,
                             modifier = Modifier.size(36.dp)
                         )
                         Text(
                             text = "Loading conversations...",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFA1A1AA)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -497,7 +500,7 @@ fun HomeScreen(
 
                     Text(
                         text = state.message,
-                        color = Color(0xFFF87171),
+                        color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodyLarge
                     )
 
@@ -505,60 +508,26 @@ fun HomeScreen(
                         modifier = Modifier.height(16.dp)
                     )
 
-                    Button(
+                    LumoButton(
+                        text = "Retry",
                         onClick = {
                             chatViewModel.getUsers()
                         },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF8B5CF6),
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Text("Retry")
-                    }
+                        modifier = Modifier.wrapContentWidth()
+                    )
                 }
             }
 
             is ChatUiState.Success -> {
 
-                OutlinedTextField(
+                LumoTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = {
-                        Text("Search users...", color = Color(0xFF71717A))
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color(0x0CFFFFFF),
-                        unfocusedContainerColor = Color(0x0CFFFFFF),
-                        focusedBorderColor = Color(0x21FFFFFF),
-                        unfocusedBorderColor = Color(0x14FFFFFF),
-                        focusedTextColor = Color(0xFFF5F5F7),
-                        unfocusedTextColor = Color(0xFFF5F5F7)
-                    ),
-                    leadingIcon = {
-                        Icon(
-                            imageVector = SearchIcon,
-                            contentDescription = null,
-                            tint = Color(0xFFA1A1AA)
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(
-                                onClick = { searchQuery = "" }
-                            ) {
-                                Icon(
-                                    imageVector = CloseIcon,
-                                    contentDescription = "Clear search",
-                                    tint = Color(0xFFA1A1AA)
-                                )
-                            }
-                        }
-                    }
+                    placeholder = "Search users...",
+                    leadingIcon = SearchIcon,
+                    trailingIcon = if (searchQuery.isNotEmpty()) CloseIcon else null,
+                    trailingIconContentDescription = if (searchQuery.isNotEmpty()) "Clear search" else null,
+                    onTrailingIconClick = if (searchQuery.isNotEmpty()) { { searchQuery = "" } } else null
                 )
 
                 Spacer(
@@ -582,7 +551,7 @@ fun HomeScreen(
                         Text(
                             text = "No conversations available.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFA1A1AA)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 } else if (filteredUsers.isEmpty()) {
@@ -593,7 +562,7 @@ fun HomeScreen(
                         Text(
                             text = "No users match your search.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFA1A1AA)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 } else {
@@ -631,23 +600,15 @@ private fun UserItem(
     onClick: () -> Unit
 ) {
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable {
-                onClick()
-            },
+    LumoGlassCard(
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, Color(0x14FFFFFF)),
-        colors = CardDefaults.cardColors(
-            containerColor = Color(0xFF121318)
-        )
+        contentPadding = 16.dp,
+        onClick = onClick
     ) {
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
 
@@ -668,24 +629,16 @@ private fun UserItem(
                 Text(
                     text = user.fullName,
                     style = MaterialTheme.typography.titleMedium,
-                    color = Color(0xFFF5F5F7)
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 if (isOnline) {
                     Spacer(modifier = Modifier.height(2.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            modifier = Modifier.size(8.dp),
-                            shape = CircleShape,
-                            color = Color(0xFF4ADE80)
-                        ) {}
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Online",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF4ADE80)
-                        )
-                    }
+                    OnlineStatusBadge(
+                        isOnline = true,
+                        showLabel = true,
+                        dotSize = 8.dp
+                    )
                 }
 
                 if (!user.bio.isNullOrBlank()) {
@@ -697,7 +650,7 @@ private fun UserItem(
                     Text(
                         text = user.bio,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFFA1A1AA)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -705,7 +658,7 @@ private fun UserItem(
             if (unseenCount > 0) {
 
                 Badge(
-                    containerColor = Color(0xFF8B5CF6),
+                    containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = Color.White
                 ) {
                     Text(

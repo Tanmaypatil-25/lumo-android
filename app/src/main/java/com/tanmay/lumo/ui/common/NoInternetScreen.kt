@@ -2,15 +2,12 @@ package com.tanmay.lumo.ui.common
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -67,7 +64,7 @@ fun NoInternetScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0B0B0F))
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .navigationBarsPadding(),
         contentAlignment = Alignment.Center
@@ -79,32 +76,26 @@ fun NoInternetScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Card(
+            LumoGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFF121318)
-                ),
-                border = BorderStroke(1.dp, Color(0x14FFFFFF))
+                contentPadding = 28.dp
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(28.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     // WifiOff Icon Badge
                     Surface(
                         modifier = Modifier.size(64.dp),
                         shape = CircleShape,
-                        color = Color(0x248B5CF6),
-                        border = BorderStroke(1.dp, Color(0x3B8B5CF6))
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = WifiOffIcon,
                                 contentDescription = "No internet",
-                                tint = Color(0xFFC4B5FD),
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(28.dp)
                             )
                         }
@@ -118,7 +109,7 @@ fun NoInternetScreen(
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = Color(0xFFF5F5F7),
+                        color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center
                     )
 
@@ -130,13 +121,14 @@ fun NoInternetScreen(
                             fontSize = 14.sp,
                             lineHeight = 20.sp
                         ),
-                        color = Color(0xFFA1A1AA),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
 
                     Spacer(modifier = Modifier.height(28.dp))
 
-                    Button(
+                    LumoButton(
+                        text = "Try Again",
                         onClick = {
                             if (!isChecking) {
                                 isChecking = true
@@ -148,37 +140,8 @@ fun NoInternetScreen(
                             }
                         },
                         enabled = !isChecking,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.Transparent,
-                            disabledContainerColor = Color(0x0CFFFFFF)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .background(
-                                brush = if (!isChecking) {
-                                    Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF6366F1)))
-                                } else {
-                                    Brush.linearGradient(listOf(Color(0x0CFFFFFF), Color(0x0CFFFFFF)))
-                                },
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                    ) {
-                        if (isChecking) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = Color.White
-                            )
-                        } else {
-                            Text(
-                                text = "Try Again",
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp)
-                            )
-                        }
-                    }
+                        isLoading = isChecking
+                    )
                 }
             }
         }

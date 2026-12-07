@@ -14,14 +14,12 @@ import com.tanmay.lumo.util.NetworkObserver
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -36,6 +34,11 @@ import coil3.compose.AsyncImage
 import com.tanmay.lumo.util.CloudinaryImageUrl
 import com.tanmay.lumo.util.ImageTransformationProfile
 import com.tanmay.lumo.data.model.User
+import com.tanmay.lumo.ui.common.LumoButton
+import com.tanmay.lumo.ui.common.LumoButtonStyle
+import com.tanmay.lumo.ui.common.LumoGlassCard
+import com.tanmay.lumo.ui.common.LumoTextField
+import com.tanmay.lumo.ui.common.OnlineStatusBadge
 import java.util.Locale
 
 private val BackArrowIcon: ImageVector
@@ -207,13 +210,13 @@ fun ProfileScreen(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0x0CFFFFFF))
-                    .border(BorderStroke(1.dp, Color(0x14FFFFFF)), RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), RoundedCornerShape(12.dp))
             ) {
                 Icon(
                     imageVector = BackArrowIcon,
                     contentDescription = "Back",
-                    tint = Color(0xFFA1A1AA),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -221,10 +224,11 @@ fun ProfileScreen(
             Text(
                 text = "Profile settings",
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
-                color = Color(0xFFF5F5F7)
+                color = MaterialTheme.colorScheme.onSurface
             )
 
-            Button(
+            LumoButton(
+                text = "Save",
                 onClick = {
                     val networkObserver = NetworkObserver.getInstance(context)
                     if (networkObserver.checkConnection()) {
@@ -232,47 +236,10 @@ fun ProfileScreen(
                     }
                 },
                 enabled = !state.isLoading && state.fullName.isNotBlank(),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.Transparent,
-                    disabledContainerColor = Color(0x0CFFFFFF)
-                ),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                modifier = Modifier
-                    .background(
-                        brush = if (!state.isLoading && state.fullName.isNotBlank()) {
-                            Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF6366F1)))
-                        } else {
-                            Brush.linearGradient(listOf(Color(0x0CFFFFFF), Color(0x0CFFFFFF)))
-                        },
-                        shape = RoundedCornerShape(12.dp)
-                    )
-            ) {
-                if (state.isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = Color.White
-                    )
-                } else {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = CheckIcon,
-                            contentDescription = null,
-                            tint = if (state.fullName.isNotBlank()) Color.White else Color(0xFF52525B),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "Save",
-                            color = if (state.fullName.isNotBlank()) Color.White else Color(0xFF52525B),
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    }
-                }
-            }
+                isLoading = state.isLoading,
+                leadingIcon = CheckIcon,
+                modifier = Modifier.wrapContentWidth()
+            )
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -284,7 +251,7 @@ fun ProfileScreen(
                 fontSize = 11.sp,
                 letterSpacing = 1.sp
             ),
-            color = Color(0xFFA1A1AA)
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -295,7 +262,7 @@ fun ProfileScreen(
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
             ),
-            color = Color(0xFFF5F5F7)
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -303,24 +270,18 @@ fun ProfileScreen(
         Text(
             text = "Update your name, profile photo and bio. These details are visible to people you chat with.",
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-            color = Color(0xFFA1A1AA)
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         Spacer(modifier = Modifier.height(20.dp))
 
         // Profile Photo Card
-        Card(
+        LumoGlassCard(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = Color(0xFF121318)
-            ),
-            border = BorderStroke(1.dp, Color(0x14FFFFFF))
+            contentPadding = 16.dp
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -351,13 +312,13 @@ fun ProfileScreen(
                             modifier = Modifier
                                 .size(64.dp)
                                 .clip(RoundedCornerShape(16.dp)),
-                            color = Color(0x248B5CF6)
+                            color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = state.fullName.take(1).uppercase(Locale.getDefault()).ifEmpty { "?" },
                                     style = MaterialTheme.typography.headlineSmall,
-                                    color = Color(0xFFC4B5FD)
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -369,7 +330,7 @@ fun ProfileScreen(
                             .size(20.dp)
                             .align(Alignment.BottomEnd),
                         shape = CircleShape,
-                        color = Color(0xFF8B5CF6)
+                        color = MaterialTheme.colorScheme.primary
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
@@ -388,7 +349,7 @@ fun ProfileScreen(
                     Text(
                         text = "Profile photo",
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFFF5F5F7)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     Spacer(modifier = Modifier.height(2.dp))
@@ -396,7 +357,7 @@ fun ProfileScreen(
                     Text(
                         text = "JPG, PNG or WebP. Maximum file size 2 MB.",
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                        color = Color(0xFF71717A)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -405,7 +366,8 @@ fun ProfileScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Button(
+                        LumoButton(
+                            text = "Change photo",
                             onClick = {
                                 imagePickerLauncher.launch(
                                     PickVisualMediaRequest(
@@ -414,31 +376,10 @@ fun ProfileScreen(
                                 )
                             },
                             enabled = !state.isLoading,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0x0CFFFFFF),
-                                contentColor = Color(0xFFF5F5F7)
-                            ),
-                            border = BorderStroke(1.dp, Color(0x14FFFFFF)),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = UploadIcon,
-                                    contentDescription = null,
-                                    tint = Color(0xFFF5F5F7),
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = "Change photo",
-                                    fontSize = 12.sp,
-                                    color = Color(0xFFF5F5F7)
-                                )
-                            }
-                        }
+                            style = LumoButtonStyle.Secondary,
+                            leadingIcon = UploadIcon,
+                            modifier = Modifier.wrapContentWidth()
+                        )
 
                         if (state.selectedImageUri != null) {
                             TextButton(
@@ -449,7 +390,7 @@ fun ProfileScreen(
                                 Text(
                                     text = "Undo",
                                     fontSize = 12.sp,
-                                    color = Color(0xFFF87171)
+                                    color = MaterialTheme.colorScheme.error
                                 )
                             }
                         }
@@ -459,7 +400,7 @@ fun ProfileScreen(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = state.imageError!!,
-                            color = Color(0xFFF87171),
+                            color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -469,128 +410,35 @@ fun ProfileScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // Display Name Label
-        Text(
-            text = "Display name",
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color(0xFFA1A1AA)
+        // Display Name Input Field
+        LumoTextField(
+            value = state.fullName,
+            onValueChange = { profileViewModel.onFullNameChanged(it) },
+            label = "Display name",
+            placeholder = "Your name",
+            leadingIcon = UserIcon,
+            enabled = !state.isLoading
         )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            color = Color(0xFF121318),
-            border = BorderStroke(1.dp, Color(0x14FFFFFF))
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = UserIcon,
-                    contentDescription = null,
-                    tint = Color(0xFF71717A),
-                    modifier = Modifier.size(18.dp)
-                )
-
-                Spacer(modifier = Modifier.width(10.dp))
-
-                BasicTextField(
-                    value = state.fullName,
-                    onValueChange = { profileViewModel.onFullNameChanged(it) },
-                    enabled = !state.isLoading,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = Color(0xFFF5F5F7),
-                        fontSize = 15.sp
-                    ),
-                    cursorBrush = SolidColor(Color(0xFF8B5CF6)),
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(vertical = 12.dp),
-                    decorationBox = { innerTextField ->
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (state.fullName.isEmpty()) {
-                                Text(
-                                    text = "Your name",
-                                    color = Color(0xFF71717A),
-                                    fontSize = 15.sp
-                                )
-                            }
-                            innerTextField()
-                        }
-                    }
-                )
-            }
-        }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Bio Header Row (Label + Counter)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Bio",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFFA1A1AA)
-            )
-
-            Text(
-                text = "${state.bio.length}/160",
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                color = Color(0xFF71717A)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            color = Color(0xFF121318),
-            border = BorderStroke(1.dp, Color(0x14FFFFFF))
-        ) {
-            BasicTextField(
-                value = state.bio,
-                onValueChange = { profileViewModel.onBioChanged(it) },
-                enabled = !state.isLoading,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                    color = Color(0xFFF5F5F7),
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp
-                ),
-                cursorBrush = SolidColor(Color(0xFF8B5CF6)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 90.dp)
-                    .padding(14.dp),
-                decorationBox = { innerTextField ->
-                    Box(contentAlignment = Alignment.TopStart) {
-                        if (state.bio.isEmpty()) {
-                            Text(
-                                text = "Tell others a bit about yourself...",
-                                color = Color(0xFF71717A),
-                                fontSize = 14.sp
-                            )
-                        }
-                        innerTextField()
-                    }
-                }
-            )
-        }
+        // Bio Multiline Input Field
+        LumoTextField(
+            value = state.bio,
+            onValueChange = { profileViewModel.onBioChanged(it) },
+            label = "Bio",
+            helperText = "${state.bio.length}/160",
+            placeholder = "Tell others a bit about yourself...",
+            singleLine = false,
+            minHeight = 90.dp,
+            enabled = !state.isLoading
+        )
 
         if (state.error != null) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = state.error!!,
-                color = Color(0xFFF87171),
+                color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium
             )
         }
@@ -601,27 +449,16 @@ fun ProfileScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Button(
+            LumoButton(
+                text = "Cancel",
                 onClick = onBack,
                 enabled = !state.isLoading,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0x0CFFFFFF),
-                    contentColor = Color(0xFFF5F5F7)
-                ),
-                border = BorderStroke(1.dp, Color(0x14FFFFFF)),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-            ) {
-                Text(
-                    text = "Cancel",
-                    color = Color(0xFFF5F5F7),
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
+                style = LumoButtonStyle.Secondary,
+                modifier = Modifier.weight(1f)
+            )
 
-            Button(
+            LumoButton(
+                text = "Save changes",
                 onClick = {
                     val networkObserver = NetworkObserver.getInstance(context)
                     if (networkObserver.checkConnection()) {
@@ -629,37 +466,9 @@ fun ProfileScreen(
                     }
                 },
                 enabled = !state.isLoading && state.fullName.isNotBlank(),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.Transparent,
-                    disabledContainerColor = Color(0x0CFFFFFF)
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .background(
-                        brush = if (!state.isLoading && state.fullName.isNotBlank()) {
-                            Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF6366F1)))
-                        } else {
-                            Brush.linearGradient(listOf(Color(0x0CFFFFFF), Color(0x0CFFFFFF)))
-                        },
-                        shape = RoundedCornerShape(12.dp)
-                    )
-            ) {
-                if (state.isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = Color.White
-                    )
-                } else {
-                    Text(
-                        text = "Save changes",
-                        color = if (state.fullName.isNotBlank()) Color.White else Color(0xFF52525B),
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                }
-            }
+                isLoading = state.isLoading,
+                modifier = Modifier.weight(1f)
+            )
         }
 
         Spacer(modifier = Modifier.height(28.dp))
@@ -670,23 +479,18 @@ fun ProfileScreen(
                 fontSize = 11.sp,
                 letterSpacing = 1.sp
             ),
-            color = Color(0xFFA1A1AA)
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        Card(
+        // Profile Card Preview
+        LumoGlassCard(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = Color(0xFF121318)
-            ),
-            border = BorderStroke(1.dp, Color(0x14FFFFFF))
+            contentPadding = 24.dp
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
@@ -716,13 +520,13 @@ fun ProfileScreen(
                             modifier = Modifier
                                 .size(72.dp)
                                 .clip(RoundedCornerShape(20.dp)),
-                            color = Color(0x248B5CF6)
+                            color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = state.fullName.take(1).uppercase(Locale.getDefault()).ifEmpty { "?" },
                                     style = MaterialTheme.typography.headlineMedium,
-                                    color = Color(0xFFC4B5FD)
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -734,7 +538,7 @@ fun ProfileScreen(
                             .align(Alignment.BottomEnd),
                         shape = CircleShape,
                         color = Color(0xFF4ADE80),
-                        border = BorderStroke(2.dp, Color(0xFF121318))
+                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.surface)
                     ) {}
                 }
 
@@ -743,15 +547,15 @@ fun ProfileScreen(
                 Text(
                     text = if (state.fullName.isNotBlank()) state.fullName else "Your Name",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = Color(0xFFF5F5F7)
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Spacer(modifier = Modifier.height(2.dp))
 
-                Text(
-                    text = "Online",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF4ADE80)
+                OnlineStatusBadge(
+                    isOnline = true,
+                    showLabel = true,
+                    dotSize = 8.dp
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -761,20 +565,20 @@ fun ProfileScreen(
                         text = state.bio,
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center,
-                        color = Color(0xFFA1A1AA)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
                     Text(
                         text = "No bio provided yet.",
                         style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center,
-                        color = Color(0xFF71717A)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                HorizontalDivider(color = Color(0x14FFFFFF))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -786,13 +590,13 @@ fun ProfileScreen(
                     Surface(
                         modifier = Modifier.size(36.dp),
                         shape = RoundedCornerShape(10.dp),
-                        color = Color(0x248B5CF6)
+                        color = MaterialTheme.colorScheme.primaryContainer
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = MessageSquareIcon,
                                 contentDescription = null,
-                                tint = Color(0xFFC4B5FD),
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -804,12 +608,12 @@ fun ProfileScreen(
                         Text(
                             text = "Public profile",
                             style = MaterialTheme.typography.titleSmall,
-                            color = Color(0xFFF5F5F7)
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "Visible in your conversations",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF71717A)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }

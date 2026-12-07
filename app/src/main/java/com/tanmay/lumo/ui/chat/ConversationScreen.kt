@@ -16,7 +16,14 @@ import androidx.activity.compose.BackHandler
 import com.tanmay.lumo.data.model.Message
 import com.tanmay.lumo.data.model.User
 import com.tanmay.lumo.ui.common.ImageViewerDialog
+import com.tanmay.lumo.ui.common.LumoButton
+import com.tanmay.lumo.ui.common.LumoButtonStyle
+import com.tanmay.lumo.ui.common.LumoTextField
+import com.tanmay.lumo.ui.common.OnlineStatusBadge
 import com.tanmay.lumo.ui.common.UserAvatar
+import com.tanmay.lumo.ui.theme.LumoOutgoingBubbleGradient
+import com.tanmay.lumo.ui.theme.LumoOutgoingHighlightGradient
+import com.tanmay.lumo.ui.theme.LumoPrimaryGradient
 import com.tanmay.lumo.util.ImageValidationResult
 import com.tanmay.lumo.util.ProfileImageUtil
 import com.tanmay.lumo.util.NetworkObserver
@@ -294,14 +301,14 @@ fun ConversationScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     CircularProgressIndicator(
-                        color = Color(0xFF8B5CF6),
+                        color = MaterialTheme.colorScheme.primary,
                         strokeWidth = 3.dp,
                         modifier = Modifier.size(36.dp)
                     )
                     Text(
                         text = "Loading messages...",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFFA1A1AA)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -325,7 +332,7 @@ fun ConversationScreen(
 
                 Text(
                     text = state.message,
-                    color = Color(0xFFF87171),
+                    color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyLarge
                 )
 
@@ -343,19 +350,14 @@ fun ConversationScreen(
                             onBack()
                         }
                     ) {
-                        Text("Back", color = Color(0xFFA1A1AA))
+                        Text("Back", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
 
-                    Button(
+                    LumoButton(
+                        text = "Retry",
                         onClick = onRetry,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF8B5CF6),
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Text("Retry")
-                    }
+                        modifier = Modifier.wrapContentWidth()
+                    )
                 }
             }
         }
@@ -674,22 +676,22 @@ private fun ConversationContent(
                     Text(
                         text = user.fullName,
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFFF5F5F7)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    Text(
-                        text = when {
-                            isTyping -> "Typing..."
-                            isOnline -> "Online"
-                            else -> "Offline"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = when {
-                            isTyping -> Color(0xFFC4B5FD)
-                            isOnline -> Color(0xFF4ADE80)
-                            else -> Color(0xFF71717A)
-                        }
-                    )
+                    if (isTyping) {
+                        Text(
+                            text = "Typing...",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFC4B5FD)
+                        )
+                    } else {
+                        OnlineStatusBadge(
+                            isOnline = isOnline,
+                            showLabel = true,
+                            dotSize = 8.dp
+                        )
+                    }
                 }
             }
 
@@ -706,7 +708,7 @@ private fun ConversationContent(
                 Icon(
                     imageVector = if (isSearchActive) CloseIcon else SearchIcon,
                     contentDescription = if (isSearchActive) "Close search" else "Search messages",
-                    tint = Color(0xFFA1A1AA)
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -716,47 +718,16 @@ private fun ConversationContent(
                 modifier = Modifier.height(8.dp)
             )
 
-            OutlinedTextField(
+            LumoTextField(
                 value = searchState.query,
                 onValueChange = { newValue ->
                     onSearchQueryChanged(newValue)
                 },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = {
-                    Text("Search in conversation...", color = Color(0xFF71717A))
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color(0x0CFFFFFF),
-                    unfocusedContainerColor = Color(0x0CFFFFFF),
-                    focusedBorderColor = Color(0x21FFFFFF),
-                    unfocusedBorderColor = Color(0x14FFFFFF),
-                    focusedTextColor = Color(0xFFF5F5F7),
-                    unfocusedTextColor = Color(0xFFF5F5F7)
-                ),
-                leadingIcon = {
-                    Icon(
-                        imageVector = SearchIcon,
-                        contentDescription = null,
-                        tint = Color(0xFFA1A1AA)
-                    )
-                },
-                trailingIcon = {
-                    if (searchState.query.isNotEmpty()) {
-                        IconButton(
-                            onClick = {
-                                onSearchQueryChanged("")
-                            }
-                        ) {
-                            Icon(
-                                imageVector = CloseIcon,
-                                contentDescription = "Clear query",
-                                tint = Color(0xFFA1A1AA)
-                            )
-                        }
-                    }
-                }
+                placeholder = "Search in conversation...",
+                leadingIcon = SearchIcon,
+                trailingIcon = if (searchState.query.isNotEmpty()) CloseIcon else null,
+                trailingIconContentDescription = if (searchState.query.isNotEmpty()) "Clear query" else null,
+                onTrailingIconClick = if (searchState.query.isNotEmpty()) { { onSearchQueryChanged("") } } else null
             )
         }
 
@@ -1232,24 +1203,24 @@ private fun ConversationContent(
                 onDismissRequest = {
                     messageToDelete = null
                 },
-                containerColor = Color(0xFF121318),
+                containerColor = MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.border(
-                    BorderStroke(1.dp, Color(0x1AFFFFFF)),
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     RoundedCornerShape(16.dp)
                 ),
                 title = {
                     Text(
                         text = "Delete message?",
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFFF5F5F7)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 },
                 text = {
                     Text(
                         text = "This message will be permanently deleted for everyone in this conversation.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFFA1A1AA)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 },
                 confirmButton = {
@@ -1266,15 +1237,15 @@ private fun ConversationContent(
                         },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0x24F87171),
-                            contentColor = Color(0xFFF87171)
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.error
                         ),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                     ) {
                         Text(
                             text = "Delete",
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color(0xFFF87171)
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
                 },
@@ -1289,7 +1260,7 @@ private fun ConversationContent(
                         Text(
                             text = "Cancel",
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color(0xFFA1A1AA)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -1532,21 +1503,9 @@ private fun MessageItem(
 
     val outgoingBrush = remember(isHighlighted) {
         if (isHighlighted) {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color(0x667C3AED),
-                    Color(0x558B5CF6),
-                    Color(0x666366F1)
-                )
-            )
+            Brush.linearGradient(LumoOutgoingHighlightGradient)
         } else {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color(0x407C3AED),
-                    Color(0x338B5CF6),
-                    Color(0x406366F1)
-                )
-            )
+            Brush.linearGradient(LumoOutgoingBubbleGradient)
         }
     }
 
@@ -1649,7 +1608,7 @@ private fun MessageItem(
                                 fontSize = 14.sp,
                                 lineHeight = 20.sp
                             ),
-                            color = Color(0xFFF5F5F7)
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
 
@@ -1668,7 +1627,7 @@ private fun MessageItem(
                                 Text(
                                     text = "edited",
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                    color = Color(0xFFA1A1AA)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
 
@@ -1677,14 +1636,14 @@ private fun MessageItem(
                                     Text(
                                         text = "•",
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                        color = Color(0xFFA1A1AA)
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
 
                                 Text(
                                     text = formattedTime,
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                    color = Color(0xFFA1A1AA)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
 
@@ -1693,14 +1652,14 @@ private fun MessageItem(
                                     Text(
                                         text = "•",
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                        color = Color(0xFFA1A1AA)
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
 
                                 Text(
                                     text = if (message.seen) "Seen" else "Sent",
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                    color = Color(0xFFA1A1AA)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -1714,8 +1673,8 @@ private fun MessageItem(
                     showMenu = false
                 },
                 modifier = Modifier
-                    .background(Color(0xFF121318))
-                    .border(BorderStroke(1.dp, Color(0x14FFFFFF)), RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), RoundedCornerShape(12.dp))
             ) {
                 if (canEdit) {
                     DropdownMenuItem(
@@ -1727,12 +1686,12 @@ private fun MessageItem(
                                 Icon(
                                     imageVector = EditIcon,
                                     contentDescription = null,
-                                    tint = Color(0xFFF5F5F7),
+                                    tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
                                     text = "Edit",
-                                    color = Color(0xFFF5F5F7),
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                             }
@@ -1753,12 +1712,12 @@ private fun MessageItem(
                             Icon(
                                 imageVector = TrashIcon,
                                 contentDescription = null,
-                                tint = Color(0xFFF87171),
+                                tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = "Delete",
-                                color = Color(0xFFF87171),
+                                color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         }

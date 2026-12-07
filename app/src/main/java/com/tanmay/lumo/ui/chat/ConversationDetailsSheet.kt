@@ -1,11 +1,11 @@
 package com.tanmay.lumo.ui.chat
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -20,7 +20,9 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.tanmay.lumo.data.model.Message
 import com.tanmay.lumo.data.model.User
+import com.tanmay.lumo.ui.common.OnlineStatusBadge
 import com.tanmay.lumo.ui.common.UserAvatar
+import com.tanmay.lumo.ui.theme.LumoShapes
 import com.tanmay.lumo.util.CloudinaryImageUrl
 import com.tanmay.lumo.util.ImageTransformationProfile
 
@@ -42,10 +44,10 @@ fun ConversationDetailsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF121318),
+        containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = {
             BottomSheetDefaults.DragHandle(
-                color = Color(0xFF71717A)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     ) {
@@ -59,7 +61,7 @@ fun ConversationDetailsSheet(
             Text(
                 text = "Conversation details",
                 style = MaterialTheme.typography.titleLarge,
-                color = Color(0xFFF5F5F7)
+                color = MaterialTheme.colorScheme.onSurface
             )
 
             Spacer(modifier = Modifier.height(2.dp))
@@ -67,7 +69,7 @@ fun ConversationDetailsSheet(
             Text(
                 text = "Profile and shared media",
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFFA1A1AA)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -92,37 +94,23 @@ fun ConversationDetailsSheet(
             Text(
                 text = user.fullName,
                 style = MaterialTheme.typography.titleMedium,
-                color = Color(0xFFF5F5F7)
+                color = MaterialTheme.colorScheme.onSurface
             )
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            Surface(
-                shape = CircleShape,
-                color = if (isOnline) {
-                    Color(0x204ADE80)
-                } else {
-                    Color(0x1AFFFFFF)
-                }
-            ) {
-                Text(
-                    text = if (isOnline) "● Online" else "Offline",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isOnline) {
-                        Color(0xFF4ADE80)
-                    } else {
-                        Color(0xFF71717A)
-                    },
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                )
-            }
+            OnlineStatusBadge(
+                isOnline = isOnline,
+                showLabel = true,
+                dotSize = 8.dp
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 text = if (!user.bio.isNullOrBlank()) user.bio else "No bio provided",
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (!user.bio.isNullOrBlank()) Color(0xFFA1A1AA) else Color(0xFF71717A),
+                color = if (!user.bio.isNullOrBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outline,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -131,18 +119,18 @@ fun ConversationDetailsSheet(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            HorizontalDivider(color = Color(0x14FFFFFF))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
             Spacer(modifier = Modifier.height(16.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Start
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = "Shared media (${sharedImages.size})",
                     style = MaterialTheme.typography.titleSmall,
-                    color = Color(0xFFF5F5F7)
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
 
@@ -158,7 +146,7 @@ fun ConversationDetailsSheet(
                     Text(
                         text = "No shared media",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFFA1A1AA)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             } else {
@@ -186,7 +174,8 @@ fun ConversationDetailsSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(1f)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(LumoShapes.medium)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
                                 .clickable {
                                     message.image?.let { url ->
                                         onImageClick(url)
