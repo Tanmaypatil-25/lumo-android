@@ -1,6 +1,8 @@
 package com.tanmay.lumo.data.local
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -16,7 +18,8 @@ private val Context.dataStore by preferencesDataStore(
 )
 
 class SessionManager(
-    private val context: Context
+    private val context: Context,
+    private val dataStore: DataStore<Preferences> = context.dataStore
 ) {
 
     companion object {
@@ -26,7 +29,7 @@ class SessionManager(
     }
 
     val token: Flow<String?> =
-        context.dataStore.data.map { preferences ->
+        dataStore.data.map { preferences ->
             preferences[TOKEN_KEY]
         }.onEach { savedToken ->
             inMemoryToken.set(savedToken)
@@ -42,14 +45,14 @@ class SessionManager(
     }
 
     suspend fun saveToken(token: String) = mutex.withLock {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[TOKEN_KEY] = token
         }
         inMemoryToken.set(token)
     }
 
     suspend fun clearSession() = mutex.withLock {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences.remove(TOKEN_KEY)
         }
         inMemoryToken.set(null)
@@ -63,7 +66,7 @@ class SessionManager(
         }
 
         var cleared = false
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val persistedToken = preferences[TOKEN_KEY]
             if (persistedToken == expectedToken) {
                 preferences.remove(TOKEN_KEY)
