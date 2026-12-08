@@ -52,6 +52,7 @@ class AuthViewModel(
                     _currentUser.value = null
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 // Don't logout on network failure
             }
         }
@@ -110,6 +111,7 @@ class AuthViewModel(
                 }
 
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _uiState.value = AuthUiState.Error(
                     e.message ?: "Something went wrong"
                 )
@@ -148,6 +150,7 @@ class AuthViewModel(
                 }
 
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _uiState.value =
                     AuthUiState.Error(
                         e.message ?: "Something went wrong"
