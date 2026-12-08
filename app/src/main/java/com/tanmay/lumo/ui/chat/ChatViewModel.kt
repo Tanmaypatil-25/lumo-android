@@ -709,7 +709,7 @@ class ChatViewModel(
                         ?: emptyList()
 
                     val existingIds = existingMessages.map { it._id }.toSet()
-                    val olderMessages = body.messages.filter { it._id !in existingIds }
+                    val olderMessages = body.messages.filter { it._id !in existingIds && !isMessageDeleted(userId, it._id) }
                     val mergedMessages = olderMessages + existingMessages
 
                     updateConversationCacheAndState(

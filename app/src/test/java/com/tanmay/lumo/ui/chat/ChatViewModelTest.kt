@@ -1,8 +1,11 @@
 package com.tanmay.lumo.ui.chat
 
 import androidx.lifecycle.ViewModel
+import com.tanmay.lumo.data.model.EditMessageResponse
 import com.tanmay.lumo.data.model.Message
 import com.tanmay.lumo.data.model.MessagesResponse
+import com.tanmay.lumo.data.model.SearchMessagesResponse
+import com.tanmay.lumo.data.model.SendMessageResponse
 import com.tanmay.lumo.data.model.SidebarUsersResponse
 import com.tanmay.lumo.data.model.User
 import com.tanmay.lumo.data.remote.SocketManager
@@ -11,7 +14,11 @@ import com.tanmay.lumo.data.repository.FakeApiService
 import com.tanmay.lumo.ui.auth.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -358,6 +365,383 @@ class ChatViewModelTest {
             val state = viewModel.conversationState.value as ConversationUiState.Success
             assertEquals(targetUser, state.selectedUser)
             assertEquals(messages, state.messages)
+        }
+    }
+
+    // ==========================================
+    // Group D — Message Operations (Send, Edit, Delete)
+    // ==========================================
+
+    @Test
+    fun sendMessage_whenTextIsSuccessful_appendsNewMessageToStateAndCache() {
+        runTest {
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = emptyList(), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            val sentMsg = Message(_id = "m_sent", senderId = "u1", receiverId = "u2", text = "Hello World", createdAt = "2026-03-01T00:00:00.000Z", updatedAt = "2026-03-01T00:00:00.000Z")
+            fakeApiService.sendMessageResponse = Response.success(SendMessageResponse(success = true, newMessage = sentMsg))
+
+            val success = viewModel.sendMessage("Hello World")
+
+            assertTrue(success)
+            assertEquals("u2", fakeApiService.lastSendMessageUserId)
+            assertNull(fakeApiService.lastSendMessageImagePart)
+
+            val buffer = Buffer()
+            fakeApiService.lastSendMessageTextBody?.writeTo(buffer)
+            assertEquals("Hello World", buffer.readUtf8())
+
+            val state = viewModel.conversationState.value as ConversationUiState.Success
+            assertEquals(1, state.messages.size)
+            assertEquals("m_sent", state.messages[0]._id)
+            assertEquals("Hello World", state.messages[0].text)
+        }
+    }
+
+    @Test
+    fun sendMessage_whenImageIsSuccessful_sendsMultipartImageAndAppendsMessage() {
+        runTest {
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = emptyList(), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            val dummyPart = MultipartBody.Part.createFormData("image", "photo.jpg", "bytes".toRequestBody("image/jpeg".toMediaType()))
+            val sentMsg = Message(_id = "m_img", senderId = "u1", receiverId = "u2", text = "Photo", image = "http://pic.jpg", createdAt = "2026-03-01T00:00:00.000Z", updatedAt = "2026-03-01T00:00:00.000Z")
+            fakeApiService.sendMessageResponse = Response.success(SendMessageResponse(success = true, newMessage = sentMsg))
+
+            val success = viewModel.sendMessage("Photo", dummyPart)
+
+            assertTrue(success)
+            assertEquals(dummyPart, fakeApiService.lastSendMessageImagePart)
+            val state = viewModel.conversationState.value as ConversationUiState.Success
+            assertEquals(1, state.messages.size)
+            assertEquals("m_img", state.messages[0]._id)
+        }
+    }
+
+    @Test
+    fun sendMessage_whenBlankTextAndNoImage_returnsFalseWithoutCallingRepository() {
+        runTest {
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = emptyList(), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            fakeApiService.lastSendMessageUserId = null
+            val success = viewModel.sendMessage("   ", null)
+
+            assertFalse(success)
+            assertNull(fakeApiService.lastSendMessageUserId)
+        }
+    }
+
+    @Test
+    fun sendMessage_whenConversationNotActive_returnsFalse() {
+        runTest {
+            val success = viewModel.sendMessage("Hello")
+            assertFalse(success)
+        }
+    }
+
+    @Test
+    fun sendMessage_whenApiReturnsError_returnsFalseAndDoesNotModifyState() {
+        runTest {
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = emptyList(), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            fakeApiService.sendMessageResponse = Response.error(400, "Bad Request".toResponseBody())
+
+            val success = viewModel.sendMessage("Hello")
+
+            assertFalse(success)
+            val state = viewModel.conversationState.value as ConversationUiState.Success
+            assertTrue(state.messages.isEmpty())
+        }
+    }
+
+    @Test
+    fun editMessage_whenSuccessful_updatesMessageLocallyAndInCache() {
+        runTest {
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            val msg1 = Message(_id = "m1", senderId = "u1", receiverId = "u2", text = "Original text", createdAt = "2026-03-01T00:00:00.000Z", updatedAt = "2026-03-01T00:00:00.000Z")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = listOf(msg1), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            val editedMsg = msg1.copy(text = "Updated text", edited = true, updatedAt = "2026-03-01T00:01:00.000Z")
+            fakeApiService.editMessageResponse = Response.success(EditMessageResponse(success = true, updatedMessage = editedMsg))
+
+            val success = viewModel.editMessage("m1", "Updated text")
+
+            assertTrue(success)
+            assertEquals("m1", fakeApiService.lastEditMessageId)
+            assertEquals("Updated text", fakeApiService.lastEditMessageRequest?.text)
+
+            val state = viewModel.conversationState.value as ConversationUiState.Success
+            assertEquals(1, state.messages.size)
+            assertEquals("Updated text", state.messages[0].text)
+            assertTrue(state.messages[0].edited)
+        }
+    }
+
+    @Test
+    fun editMessage_whenBlankText_returnsFalseWithoutCallingRepository() {
+        runTest {
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            val msg1 = Message(_id = "m1", senderId = "u1", receiverId = "u2", text = "Original text", createdAt = "2026-03-01T00:00:00.000Z", updatedAt = "2026-03-01T00:00:00.000Z")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = listOf(msg1), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            fakeApiService.lastEditMessageId = null
+            val success = viewModel.editMessage("m1", "   ")
+
+            assertFalse(success)
+            assertNull(fakeApiService.lastEditMessageId)
+        }
+    }
+
+    @Test
+    fun editMessage_whenApiReturnsError_returnsFalseAndPreservesPreviousText() {
+        runTest {
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            val msg1 = Message(_id = "m1", senderId = "u1", receiverId = "u2", text = "Original text", createdAt = "2026-03-01T00:00:00.000Z", updatedAt = "2026-03-01T00:00:00.000Z")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = listOf(msg1), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            fakeApiService.editMessageResponse = Response.error(500, "Server Error".toResponseBody())
+
+            val success = viewModel.editMessage("m1", "Updated text")
+
+            assertFalse(success)
+            val state = viewModel.conversationState.value as ConversationUiState.Success
+            assertEquals("Original text", state.messages[0].text)
+        }
+    }
+
+    @Test
+    fun deleteMessage_whenSuccessful_removesMessageFromConversationAndCache() {
+        runTest {
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            val msg1 = Message(_id = "m1", senderId = "u1", receiverId = "u2", text = "To delete", createdAt = "2026-03-01T00:00:00.000Z", updatedAt = "2026-03-01T00:00:00.000Z")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = listOf(msg1), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            fakeApiService.deleteMessageResponse = Response.success(Unit)
+
+            viewModel.deleteMessage("m1")
+
+            assertEquals("m1", fakeApiService.lastDeleteMessageId)
+            val state = viewModel.conversationState.value as ConversationUiState.Success
+            assertTrue(state.messages.isEmpty())
+        }
+    }
+
+    // ==========================================
+    // Group E — Message Deletion Consistency
+    // ==========================================
+
+    @Test
+    fun reconcileAndMergeRefresh_doesNotReintroduceDeletedMessages() {
+        runTest {
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            val msg1 = Message(_id = "m1", senderId = "u1", receiverId = "u2", text = "To delete", createdAt = "2026-03-01T00:00:00.000Z", updatedAt = "2026-03-01T00:00:00.000Z")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = listOf(msg1), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            // Delete message locally
+            viewModel.deleteMessage("m1")
+
+            // Later, background refresh re-fetches msg1 from server
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = listOf(msg1), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            val state = viewModel.conversationState.value as ConversationUiState.Success
+            assertTrue(state.messages.none { it._id == "m1" })
+        }
+    }
+
+    @Test
+    fun loadOlderMessages_doesNotReintroduceDeletedMessages() {
+        runTest {
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            val msg2 = Message(_id = "m2", senderId = "u2", receiverId = "u1", text = "Second msg", createdAt = "2026-03-01T00:02:00.000Z", updatedAt = "2026-03-01T00:02:00.000Z")
+            val msg1 = Message(_id = "m1", senderId = "u2", receiverId = "u1", text = "Older deleted msg", createdAt = "2026-03-01T00:01:00.000Z", updatedAt = "2026-03-01T00:01:00.000Z")
+
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = listOf(msg1, msg2), hasMore = true, nextCursor = "c1"))
+            viewModel.selectUser(targetUser)
+
+            // Delete m1
+            viewModel.deleteMessage("m1")
+
+            // Paginate
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = listOf(msg1), hasMore = false, nextCursor = null))
+            viewModel.loadOlderMessages()
+
+            val state = viewModel.conversationState.value as ConversationUiState.Success
+            assertEquals(1, state.messages.size)
+            assertEquals("m2", state.messages[0]._id)
+        }
+    }
+
+    // ==========================================
+    // Group F — Message Search
+    // ==========================================
+
+    @Test
+    fun onSearchQueryChanged_whenBlank_resetsSearchState() {
+        viewModel.onSearchQueryChanged("   ")
+
+        val state = viewModel.searchUiState.value
+        assertEquals("   ", state.query)
+        assertFalse(state.isLoading)
+        assertTrue(state.results.isEmpty())
+        assertNull(state.error)
+    }
+
+    @Test
+    fun onSearchQueryChanged_whenNoActiveConversation_emitsEmptyResults() {
+        viewModel.onSearchQueryChanged("hello")
+
+        val state = viewModel.searchUiState.value
+        assertEquals("hello", state.query)
+        assertFalse(state.isLoading)
+        assertTrue(state.results.isEmpty())
+        assertNull(state.error)
+    }
+
+    @Test
+    fun onSearchQueryChanged_whenSuccessful_populatesSearchResults() {
+        runTest {
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = emptyList(), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            val searchResultMsg = Message(_id = "m_found", senderId = "u2", receiverId = "u1", text = "Found match", createdAt = "2026-03-01T00:00:00.000Z", updatedAt = "2026-03-01T00:00:00.000Z")
+            fakeApiService.searchMessagesResponse = Response.success(SearchMessagesResponse(success = true, messages = listOf(searchResultMsg)))
+
+            viewModel.onSearchQueryChanged("match")
+            testScheduler.advanceTimeBy(400)
+
+            assertEquals("u2", fakeApiService.lastSearchMessagesUserId)
+            assertEquals("match", fakeApiService.lastSearchMessagesQuery)
+
+            val state = viewModel.searchUiState.value
+            assertFalse(state.isLoading)
+            assertEquals(1, state.results.size)
+            assertEquals("m_found", state.results[0]._id)
+            assertNull(state.error)
+        }
+    }
+
+    @Test
+    fun onSearchQueryChanged_whenApiReturnsError_emitsSearchErrorState() {
+        runTest {
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = emptyList(), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            fakeApiService.searchMessagesResponse = Response.error(400, "Bad Query".toResponseBody())
+
+            viewModel.onSearchQueryChanged("bad_query")
+            testScheduler.advanceTimeBy(400)
+
+            val state = viewModel.searchUiState.value
+            assertFalse(state.isLoading)
+            assertTrue(state.results.isEmpty())
+            assertEquals("Failed to search messages", state.error)
+        }
+    }
+
+    @Test
+    fun onSearchQueryChanged_whenNetworkFails_emitsSearchErrorState() {
+        runTest {
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = emptyList(), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            fakeApiService.shouldThrowNetworkException = true
+            fakeApiService.exceptionToThrow = IOException("Search timeout")
+
+            viewModel.onSearchQueryChanged("timeout_query")
+            testScheduler.advanceTimeBy(400)
+
+            val state = viewModel.searchUiState.value
+            assertFalse(state.isLoading)
+            assertTrue(state.results.isEmpty())
+            assertEquals("Search timeout", state.error)
+        }
+    }
+
+    @Test
+    fun searchMessages_and_updateSearchQuery_forwardToOnSearchQueryChanged() {
+        runTest {
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = emptyList(), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            viewModel.searchMessages("query1")
+            assertEquals("query1", viewModel.searchUiState.value.query)
+
+            viewModel.updateSearchQuery("query2")
+            assertEquals("query2", viewModel.searchUiState.value.query)
+        }
+    }
+
+    // ==========================================
+    // Group G — Target Message Navigation
+    // ==========================================
+
+    @Test
+    fun navigateToMessage_whenMessageAlreadyInState_setsTargetMessageId() {
+        runTest {
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            val msg1 = Message(_id = "m1", senderId = "u2", receiverId = "u1", text = "Hi", createdAt = "2026-03-01T00:00:00.000Z", updatedAt = "2026-03-01T00:00:00.000Z")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = listOf(msg1), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            viewModel.navigateToMessage("m1")
+
+            val state = viewModel.conversationState.value as ConversationUiState.Success
+            assertEquals("m1", state.targetMessageId)
+        }
+    }
+
+    @Test
+    fun navigateToMessage_whenMessageNotInState_paginatesUntilTargetMessageFound() {
+        runTest {
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            val msg2 = Message(_id = "m2", senderId = "u2", receiverId = "u1", text = "Recent msg", createdAt = "2026-03-01T00:02:00.000Z", updatedAt = "2026-03-01T00:02:00.000Z")
+            val msg1 = Message(_id = "m1", senderId = "u2", receiverId = "u1", text = "Target older msg", createdAt = "2026-03-01T00:01:00.000Z", updatedAt = "2026-03-01T00:01:00.000Z")
+
+            // First page returns msg2
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = listOf(msg2), hasMore = true, nextCursor = "cursor1"))
+            viewModel.selectUser(targetUser)
+
+            // Paginating for navigateToMessage returns msg1
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = listOf(msg1), hasMore = false, nextCursor = null))
+            viewModel.navigateToMessage("m1")
+
+            val state = viewModel.conversationState.value as ConversationUiState.Success
+            assertEquals(2, state.messages.size)
+            assertEquals("m1", state.targetMessageId)
+        }
+    }
+
+    @Test
+    fun clearTargetMessage_resetsTargetMessageIdToNull() {
+        runTest {
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            val msg1 = Message(_id = "m1", senderId = "u2", receiverId = "u1", text = "Hi", createdAt = "2026-03-01T00:00:00.000Z", updatedAt = "2026-03-01T00:00:00.000Z")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = listOf(msg1), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            viewModel.navigateToMessage("m1")
+            val stateBefore = viewModel.conversationState.value as ConversationUiState.Success
+            assertEquals("m1", stateBefore.targetMessageId)
+
+            viewModel.clearTargetMessage()
+            val stateAfter = viewModel.conversationState.value as ConversationUiState.Success
+            assertNull(stateAfter.targetMessageId)
         }
     }
 }
