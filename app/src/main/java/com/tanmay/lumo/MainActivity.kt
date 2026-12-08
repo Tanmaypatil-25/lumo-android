@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import com.tanmay.lumo.ui.chat.ChatViewModelFactory
 
 class MainActivity : ComponentActivity() {
 
@@ -67,7 +68,9 @@ class MainActivity : ComponentActivity() {
                     factory = AuthViewModelFactory(sessionManager)
                 )
 
-                val chatViewModel: ChatViewModel = viewModel()
+                val chatViewModel: ChatViewModel = viewModel(
+                    factory = ChatViewModelFactory()
+                )
 
                 LaunchedEffect(isLoggedIn) {
                     if (isLoggedIn) {
@@ -97,6 +100,7 @@ class MainActivity : ComponentActivity() {
                 val isOnline by networkObserver.isOnline.collectAsState()
 
                 val currentUser by authViewModel.currentUser.collectAsState()
+                val authUiState by authViewModel.uiState.collectAsState()
 
                 if (!isOnline) {
                     NoInternetScreen(
@@ -108,11 +112,15 @@ class MainActivity : ComponentActivity() {
                     HomeScreen(
                         chatViewModel = chatViewModel,
                         currentUser = currentUser,
+                        authUiState = authUiState,
                         onLogout = {
                             authViewModel.logout()
                         },
                         onUpdateCurrentUser = { updatedUser ->
                             authViewModel.updateCurrentUser(updatedUser)
+                        },
+                        onResetAuthUiState = {
+                            authViewModel.resetUiState()
                         }
                     )
                 } else {

@@ -7,6 +7,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicReference
 
 private val Context.dataStore by preferencesDataStore(
@@ -20,6 +22,7 @@ class SessionManager(
     companion object {
         private val TOKEN_KEY = stringPreferencesKey("auth_token")
         private val inMemoryToken = AtomicReference<String?>(null)
+        private val mutex = Mutex()
     }
 
     val token: Flow<String?> =
@@ -38,17 +41,38 @@ class SessionManager(
         return inMemoryToken.get()
     }
 
-    suspend fun saveToken(token: String) {
-        inMemoryToken.set(token)
+    suspend fun saveToken(token: String) = mutex.withLock {
         context.dataStore.edit { preferences ->
             preferences[TOKEN_KEY] = token
         }
+        inMemoryToken.set(token)
     }
 
-    suspend fun clearSession() {
-        inMemoryToken.set(null)
+    suspend fun clearSession() = mutex.withLock {
         context.dataStore.edit { preferences ->
             preferences.remove(TOKEN_KEY)
         }
+        inMemoryToken.set(null)
+    }
+
+    suspend fun clearSessionIfTokenMatches(expectedToken: String): Boolean = mutex.withLock {
+        if (expectedToken.isBlank()) return false
+        val currentToken = inMemoryToken.get()
+        if (currentToken != expectedToken) {
+            return false
+        }
+
+        var cleared = false
+        context.dataStore.edit { preferences ->
+            val persistedToken = preferences[TOKEN_KEY]
+            if (persistedToken == expectedToken) {
+                preferences.remove(TOKEN_KEY)
+                cleared = true
+            }
+        }
+        if (cleared) {
+            inMemoryToken.compareAndSet(expectedToken, null)
+        }
+        cleared
     }
 }

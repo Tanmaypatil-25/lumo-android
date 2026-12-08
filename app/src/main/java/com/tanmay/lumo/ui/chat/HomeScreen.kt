@@ -21,8 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import android.widget.Toast
 import com.tanmay.lumo.data.model.User
 import androidx.compose.ui.platform.LocalContext
+import com.tanmay.lumo.ui.auth.AuthUiState
 import com.tanmay.lumo.util.NetworkObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tanmay.lumo.ui.common.LumoButton
@@ -32,6 +34,7 @@ import com.tanmay.lumo.ui.common.OnlineStatusBadge
 import com.tanmay.lumo.ui.common.UserAvatar
 import com.tanmay.lumo.ui.profile.ProfileScreen
 import com.tanmay.lumo.ui.profile.ProfileViewModel
+import com.tanmay.lumo.ui.profile.ProfileViewModelFactory
 
 private val SearchIcon: ImageVector
     get() = ImageVector.Builder(
@@ -268,8 +271,10 @@ private val LogOutIcon: ImageVector
 fun HomeScreen(
     chatViewModel: ChatViewModel,
     currentUser: User?,
+    authUiState: AuthUiState = AuthUiState.Idle,
     onLogout: () -> Unit,
-    onUpdateCurrentUser: (User) -> Unit
+    onUpdateCurrentUser: (User) -> Unit,
+    onResetAuthUiState: () -> Unit = {}
 ) {
 
     val uiState by chatViewModel.uiState.collectAsState()
@@ -283,6 +288,13 @@ fun HomeScreen(
     var searchQuery by remember { mutableStateOf("") }
     var isMenuOpen by remember { mutableStateOf(false) }
 
+    LaunchedEffect(authUiState) {
+        if (authUiState is AuthUiState.Error && authUiState.isLogoutError) {
+            Toast.makeText(context, authUiState.message, Toast.LENGTH_SHORT).show()
+            onResetAuthUiState()
+        }
+    }
+
     LaunchedEffect(currentUser?._id) {
         if (currentUser?._id != null) {
             chatViewModel.setLoggedInUserId(currentUser._id)
@@ -294,7 +306,9 @@ fun HomeScreen(
     }
 
     if (isProfileOpen && currentUser != null) {
-        val profileViewModel: ProfileViewModel = viewModel()
+        val profileViewModel: ProfileViewModel = viewModel(
+            factory = ProfileViewModelFactory()
+        )
         ProfileScreen(
             profileViewModel = profileViewModel,
             currentUser = currentUser,

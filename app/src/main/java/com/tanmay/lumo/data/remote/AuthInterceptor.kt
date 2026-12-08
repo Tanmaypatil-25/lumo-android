@@ -2,6 +2,11 @@ package com.tanmay.lumo.data.remote
 
 import com.tanmay.lumo.BuildConfig
 import com.tanmay.lumo.data.local.SessionManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -11,6 +16,7 @@ class AuthInterceptor(
 ) : Interceptor {
 
     private val backendUrl = BuildConfig.BASE_URL.toHttpUrlOrNull()
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -22,13 +28,13 @@ class AuthInterceptor(
                 requestUrl.port == backendUrl.port
 
         val requestBuilder = request.newBuilder()
+        val activeToken = sessionManager.getCachedToken()
 
         if (isBackendRequest) {
-            val token = sessionManager.getCachedToken()
-            if (!token.isNullOrBlank()) {
+            if (!activeToken.isNullOrBlank()) {
                 requestBuilder.header(
                     "Authorization",
-                    "Bearer $token"
+                    "Bearer $activeToken"
                 )
             } else {
                 requestBuilder.removeHeader("Authorization")
@@ -37,8 +43,25 @@ class AuthInterceptor(
             requestBuilder.removeHeader("Authorization")
         }
 
-        return chain.proceed(
+        val response = chain.proceed(
             requestBuilder.build()
         )
+
+        if (response.code == 401 && isBackendRequest) {
+            val path = requestUrl.encodedPath
+            val isUnauthenticatedAuthEndpoint = path == "/api/auth/login" || path == "/api/auth/signup"
+
+            if (!isUnauthenticatedAuthEndpoint && !activeToken.isNullOrBlank()) {
+                scope.launch {
+                    try {
+                        sessionManager.clearSessionIfTokenMatches(activeToken)
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                    }
+                }
+            }
+        }
+
+        return response
     }
 }

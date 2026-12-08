@@ -13,6 +13,7 @@ sealed class AuthUiState {
     ) : AuthUiState()
 
     data class Error(
-        val message: String
+        val message: String,
+        val isLogoutError: Boolean = false
     ) : AuthUiState()
 }

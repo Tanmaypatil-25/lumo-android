@@ -6,7 +6,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanmay.lumo.data.model.UpdateProfileRequest
 import com.tanmay.lumo.data.model.User
-import com.tanmay.lumo.data.remote.RetrofitClient
 import com.tanmay.lumo.data.repository.AuthRepository
 import com.tanmay.lumo.util.ProfileImageResult
 import com.tanmay.lumo.util.ProfileImageUtil
@@ -20,7 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class ProfileViewModel(
-    private val repository: AuthRepository = AuthRepository(RetrofitClient.api)
+    private val repository: AuthRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ProfileUiState())

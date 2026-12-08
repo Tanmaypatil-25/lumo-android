@@ -2,7 +2,6 @@ package com.tanmay.lumo.ui.chat
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.tanmay.lumo.data.remote.RetrofitClient
 import com.tanmay.lumo.data.repository.ChatRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,13 +26,11 @@ data class CachedConversation(
     val cacheInstanceId: Long = 0L
 )
 
-class ChatViewModel : ViewModel() {
+class ChatViewModel(
+    private val repository: ChatRepository
+) : ViewModel() {
 
     private val cacheIdGenerator = AtomicLong(0L)
-
-    private val repository = ChatRepository(
-        RetrofitClient.api
-    )
 
     private val _uiState =
         MutableStateFlow<ChatUiState>(

@@ -2,7 +2,6 @@ package com.tanmay.lumo.ui.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.tanmay.lumo.data.remote.RetrofitClient
 import com.tanmay.lumo.data.repository.AuthRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -12,13 +11,12 @@ import com.tanmay.lumo.data.local.SessionManager
 
 import com.tanmay.lumo.data.model.User
 
-class AuthViewModel(
-    private val sessionManager: SessionManager
-) : ViewModel() {
+import kotlinx.coroutines.CancellationException
 
-    private val repository = AuthRepository(
-        RetrofitClient.api
-    )
+class AuthViewModel(
+    private val sessionManager: SessionManager,
+    private val repository: AuthRepository
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow<AuthUiState>(AuthUiState.Idle)
 
@@ -30,6 +28,10 @@ class AuthViewModel(
 
     fun updateCurrentUser(user: User) {
         _currentUser.value = user
+    }
+
+    fun resetUiState() {
+        _uiState.value = AuthUiState.Idle
     }
 
     fun checkAuth() {
@@ -57,9 +59,17 @@ class AuthViewModel(
 
     fun logout() {
         viewModelScope.launch {
-            sessionManager.clearSession()
-            _currentUser.value = null
-            _uiState.value = AuthUiState.Idle
+            try {
+                sessionManager.clearSession()
+                _currentUser.value = null
+                _uiState.value = AuthUiState.Idle
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _uiState.value = AuthUiState.Error(
+                    message = e.message ?: "Failed to logout. Please try again.",
+                    isLogoutError = true
+                )
+            }
         }
     }
 
