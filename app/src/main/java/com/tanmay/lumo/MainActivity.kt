@@ -13,8 +13,6 @@ import com.tanmay.lumo.data.local.SessionManager
 import com.tanmay.lumo.ui.auth.AuthViewModelFactory
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import com.tanmay.lumo.ui.auth.AuthenticatedScreen
-import com.tanmay.lumo.data.remote.RetrofitClient
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
