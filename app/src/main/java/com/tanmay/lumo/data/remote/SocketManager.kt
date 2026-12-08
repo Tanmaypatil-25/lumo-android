@@ -294,4 +294,36 @@ object SocketManager {
     fun emitStopTyping(receiverId: String) {
         socket?.emit("stopTyping", receiverId)
     }
+
+    // Test-only trigger methods to simulate incoming socket events deterministically
+    fun getOnNewMessageListenerForTest(): ((Message) -> Unit)? = onNewMessageListener
+
+    fun triggerNewMessageForTest(message: Message) {
+        onNewMessageListener?.invoke(message)
+    }
+
+    fun triggerMessageSeenForTest(messageId: String) {
+        onMessageSeenListener?.invoke(messageId)
+    }
+
+    fun triggerMessageEditedForTest(messageId: String, text: String, edited: Boolean = true, updatedAt: String? = null) {
+        onMessageEditedListener?.invoke(messageId, text, edited, updatedAt)
+    }
+
+    fun triggerMessageDeletedForTest(messageId: String) {
+        onMessageDeletedListener?.invoke(messageId)
+    }
+
+    fun triggerOnlineUsersForTest(users: List<String>) {
+        latestOnlineUsers = users
+        onOnlineUsersListener?.invoke(users)
+    }
+
+    fun triggerTypingForTest(senderId: String) {
+        onTypingListener?.invoke(senderId)
+    }
+
+    fun triggerStopTypingForTest(senderId: String) {
+        onStopTypingListener?.invoke(senderId)
+    }
 }

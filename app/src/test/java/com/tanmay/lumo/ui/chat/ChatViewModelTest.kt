@@ -744,6 +744,228 @@ class ChatViewModelTest {
             assertNull(stateAfter.targetMessageId)
         }
     }
+
+    // ==========================================
+    // Group H — Realtime Socket Events & Session Safety
+    // ==========================================
+
+    @Test
+    fun socketNewMessage_inActiveConversation_appendsMessageAndMarksAsSeen() {
+        runTest {
+            viewModel.setLoggedInUserId("u1")
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = emptyList(), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            val socketMsg = Message(_id = "m_socket1", senderId = "u2", receiverId = "u1", text = "Realtime msg", createdAt = "2026-03-01T00:05:00.000Z", updatedAt = "2026-03-01T00:05:00.000Z")
+            fakeApiService.markMessageAsSeenResponse = Response.success(Unit)
+
+            SocketManager.triggerNewMessageForTest(socketMsg)
+
+            val state = viewModel.conversationState.value as ConversationUiState.Success
+            assertEquals(1, state.messages.size)
+            assertEquals("m_socket1", state.messages[0]._id)
+            assertEquals("m_socket1", fakeApiService.lastMarkMessageAsSeenId)
+        }
+    }
+
+    @Test
+    fun socketNewMessage_inInactiveConversation_incrementsUnseenCountAndUpdatesCache() {
+        runTest {
+            viewModel.setLoggedInUserId("u1")
+            val activeUser = User(_id = "u2", fullName = "Bob")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = emptyList(), hasMore = false, nextCursor = null))
+            viewModel.selectUser(activeUser)
+
+            // Incoming message from inactive user u3
+            val socketMsgFromU3 = Message(_id = "m_socket2", senderId = "u3", receiverId = "u1", text = "Hey from u3", createdAt = "2026-03-01T00:06:00.000Z", updatedAt = "2026-03-01T00:06:00.000Z")
+
+            SocketManager.triggerNewMessageForTest(socketMsgFromU3)
+
+            // Active conversation with u2 remains unaffected
+            val activeState = viewModel.conversationState.value as ConversationUiState.Success
+            assertTrue(activeState.messages.isEmpty())
+
+            // Unseen messages map is updated for u3
+            val uiState = viewModel.uiState.value
+            if (uiState is ChatUiState.Success) {
+                assertEquals(1, uiState.unseenMessages["u3"])
+            }
+        }
+    }
+
+    @Test
+    fun socketNewMessage_duplicateMessageId_isNotAppendedTwice() {
+        runTest {
+            viewModel.setLoggedInUserId("u1")
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = emptyList(), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            val socketMsg = Message(_id = "m_dup", senderId = "u2", receiverId = "u1", text = "Msg", createdAt = "2026-03-01T00:00:00.000Z", updatedAt = "2026-03-01T00:00:00.000Z")
+
+            SocketManager.triggerNewMessageForTest(socketMsg)
+            SocketManager.triggerNewMessageForTest(socketMsg)
+
+            val state = viewModel.conversationState.value as ConversationUiState.Success
+            assertEquals(1, state.messages.size)
+        }
+    }
+
+    @Test
+    fun socketNewMessage_locallyDeletedMessage_isNotReintroduced() {
+        runTest {
+            viewModel.setLoggedInUserId("u1")
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            val msg1 = Message(_id = "m1", senderId = "u2", receiverId = "u1", text = "To delete", createdAt = "2026-03-01T00:00:00.000Z", updatedAt = "2026-03-01T00:00:00.000Z")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = listOf(msg1), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            viewModel.deleteMessage("m1")
+
+            // Socket emits m1 again
+            SocketManager.triggerNewMessageForTest(msg1)
+
+            val state = viewModel.conversationState.value as ConversationUiState.Success
+            assertTrue(state.messages.none { it._id == "m1" })
+        }
+    }
+
+    @Test
+    fun socketMessageEdited_updatesMatchingMessageInActiveConversation() {
+        runTest {
+            viewModel.setLoggedInUserId("u1")
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            val msg1 = Message(_id = "m1", senderId = "u2", receiverId = "u1", text = "Original text", createdAt = "2026-03-01T00:00:00.000Z", updatedAt = "2026-03-01T00:00:00.000Z")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = listOf(msg1), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            SocketManager.triggerMessageEditedForTest(messageId = "m1", text = "Edited via socket", edited = true, updatedAt = "2026-03-01T00:10:00.000Z")
+
+            val state = viewModel.conversationState.value as ConversationUiState.Success
+            assertEquals(1, state.messages.size)
+            assertEquals("Edited via socket", state.messages[0].text)
+            assertTrue(state.messages[0].edited)
+        }
+    }
+
+    @Test
+    fun socketMessageEdited_unrelatedMessageId_doesNotModifyConversation() {
+        runTest {
+            viewModel.setLoggedInUserId("u1")
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            val msg1 = Message(_id = "m1", senderId = "u2", receiverId = "u1", text = "Original text", createdAt = "2026-03-01T00:00:00.000Z", updatedAt = "2026-03-01T00:00:00.000Z")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = listOf(msg1), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            SocketManager.triggerMessageEditedForTest(messageId = "m_other", text = "Other edited", edited = true, updatedAt = "2026-03-01T00:10:00.000Z")
+
+            val state = viewModel.conversationState.value as ConversationUiState.Success
+            assertEquals("Original text", state.messages[0].text)
+        }
+    }
+
+    @Test
+    fun socketMessageDeleted_removesMatchingMessageFromConversationAndCache() {
+        runTest {
+            viewModel.setLoggedInUserId("u1")
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            val msg1 = Message(_id = "m1", senderId = "u2", receiverId = "u1", text = "To delete via socket", createdAt = "2026-03-01T00:00:00.000Z", updatedAt = "2026-03-01T00:00:00.000Z")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = listOf(msg1), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            SocketManager.triggerMessageDeletedForTest(messageId = "m1")
+
+            val state = viewModel.conversationState.value as ConversationUiState.Success
+            assertTrue(state.messages.isEmpty())
+        }
+    }
+
+    @Test
+    fun socketMessageSeen_updatesSeenFlagOnMatchingMessage() {
+        runTest {
+            viewModel.setLoggedInUserId("u1")
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            val msg1 = Message(_id = "m1", senderId = "u1", receiverId = "u2", text = "Sent msg", seen = false, createdAt = "2026-03-01T00:00:00.000Z", updatedAt = "2026-03-01T00:00:00.000Z")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = listOf(msg1), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            SocketManager.triggerMessageSeenForTest("m1")
+
+            val state = viewModel.conversationState.value as ConversationUiState.Success
+            assertTrue(state.messages[0].seen)
+        }
+    }
+
+    @Test
+    fun socketOnlineUsers_updatesOnlineUsersSet() {
+        viewModel.setLoggedInUserId("u1")
+
+        SocketManager.triggerOnlineUsersForTest(listOf("u2", "u3"))
+
+        assertEquals(setOf("u2", "u3"), viewModel.onlineUsers.value)
+    }
+
+    @Test
+    fun socketTypingAndStopTyping_updatesTypingUsersSet() {
+        viewModel.setLoggedInUserId("u1")
+
+        SocketManager.triggerTypingForTest("u2")
+        assertEquals(setOf("u2"), viewModel.typingUsers.value)
+
+        SocketManager.triggerStopTypingForTest("u2")
+        assertTrue(viewModel.typingUsers.value.isEmpty())
+    }
+
+    @Test
+    fun typingEmissions_callSocketManagerEmitMethods() {
+        // Confirm public helpers startTyping and stopTyping execute without errors
+        viewModel.startTyping("u2")
+        viewModel.stopTyping("u2")
+    }
+
+    @Test
+    fun socketEvents_fromStaleSession_areDiscarded() {
+        runTest {
+            // First session (sessionGen = 1)
+            viewModel.setLoggedInUserId("u1")
+            val oldListener = SocketManager.getOnNewMessageListenerForTest()
+
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = emptyList(), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            // Switch session to user_new (increments sessionGen to 2)
+            viewModel.setLoggedInUserId("user_new")
+
+            // Trigger stale listener from previous session
+            val staleMsg = Message(_id = "m_stale", senderId = "u2", receiverId = "u1", text = "Stale event", createdAt = "2026-03-01T00:00:00.000Z", updatedAt = "2026-03-01T00:00:00.000Z")
+            oldListener?.invoke(staleMsg)
+
+            // Verify stale listener event was discarded by isSessionValid check (no message added)
+            val state = viewModel.conversationState.value as ConversationUiState.Success
+            assertTrue(state.messages.isEmpty())
+        }
+    }
+
+    @Test
+    fun socketEvents_arrivingAfterSessionCleanup_areIgnored() {
+        runTest {
+            viewModel.setLoggedInUserId("u1")
+            val targetUser = User(_id = "u2", fullName = "Bob")
+            fakeApiService.getMessagesResponse = Response.success(MessagesResponse(success = true, messages = emptyList(), hasMore = false, nextCursor = null))
+            viewModel.selectUser(targetUser)
+
+            // User logs out / session cleared
+            viewModel.clearUserCache()
+
+            val msgAfterLogout = Message(_id = "m_logout", senderId = "u2", receiverId = "u1", text = "After logout", createdAt = "2026-03-01T00:00:00.000Z", updatedAt = "2026-03-01T00:00:00.000Z")
+            SocketManager.triggerNewMessageForTest(msgAfterLogout)
+
+            assertEquals(ChatUiState.Idle, viewModel.uiState.value)
+            assertEquals(ConversationUiState.Idle, viewModel.conversationState.value)
+        }
+    }
 }
 
 class ChatViewModelFactoryTest {

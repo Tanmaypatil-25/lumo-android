@@ -378,8 +378,9 @@ class ChatViewModel(
                 if (isCurrentActiveChat && activeState is ConversationUiState.Success) {
                     val currentMessages = activeState.messages
                     val alreadyExists = currentMessages.any { it._id == message._id }
+                    val isDeleted = isMessageDeleted(conversationUserId, message._id)
 
-                    if (!alreadyExists) {
+                    if (!alreadyExists && !isDeleted) {
                         val updatedMessages = currentMessages + message
                         updateConversationCacheAndState(
                             targetUser = activeState.selectedUser,
@@ -389,7 +390,7 @@ class ChatViewModel(
                         )
                     }
 
-                    if (isIncoming) {
+                    if (isIncoming && !isDeleted) {
                         viewModelScope.launch {
                             val valid = synchronized(sessionLock) {
                                 isSessionValid(sessionGen)
@@ -404,7 +405,8 @@ class ChatViewModel(
                         }
                     }
                 } else {
-                    if (isIncoming) {
+                    val isDeleted = isMessageDeleted(conversationUserId, message._id)
+                    if (isIncoming && !isDeleted) {
                         val currentCount = cachedUnseenMessages[conversationUserId] ?: 0
                         val newCount = currentCount + 1
                         cachedUnseenMessages = cachedUnseenMessages + (conversationUserId to newCount)
@@ -412,7 +414,7 @@ class ChatViewModel(
 
                     updateCachedConversationIfExists(conversationUserId) { cached ->
                         val alreadyExists = cached.messages.any { it._id == message._id }
-                        if (!alreadyExists) {
+                        if (!alreadyExists && !isDeleted) {
                             cached.copy(messages = cached.messages + message)
                         } else {
                             cached
