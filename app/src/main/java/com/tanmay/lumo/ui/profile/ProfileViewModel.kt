@@ -9,6 +9,7 @@ import com.tanmay.lumo.data.model.User
 import com.tanmay.lumo.data.repository.AuthRepository
 import com.tanmay.lumo.util.ProfileImageResult
 import com.tanmay.lumo.util.ProfileImageUtil
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -171,6 +172,7 @@ class ProfileViewModel(
                     )
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     error = e.message ?: "Something went wrong"
