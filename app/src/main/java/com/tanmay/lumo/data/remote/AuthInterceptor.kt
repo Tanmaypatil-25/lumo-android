@@ -12,11 +12,11 @@ import okhttp3.Interceptor
 import okhttp3.Response
 
 class AuthInterceptor(
-    private val sessionManager: SessionManager
+    private val sessionManager: SessionManager,
+    private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 ) : Interceptor {
 
     private val backendUrl = BuildConfig.BASE_URL.toHttpUrlOrNull()
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()

@@ -22,10 +22,22 @@ class SessionManager(
     private val dataStore: DataStore<Preferences> = context.dataStore
 ) {
 
+    private val inMemoryToken = AtomicReference<String?>(null)
+    private val mutex = Mutex()
+
     companion object {
         private val TOKEN_KEY = stringPreferencesKey("auth_token")
-        private val inMemoryToken = AtomicReference<String?>(null)
-        private val mutex = Mutex()
+
+        @Volatile
+        @Suppress("StaticFieldLeak")
+        private var INSTANCE: SessionManager? = null
+
+        fun getInstance(context: Context): SessionManager {
+            return INSTANCE ?: synchronized(this) {
+                val appContext = try { context.applicationContext } catch (_: Exception) { context } ?: context
+                INSTANCE ?: SessionManager(appContext).also { INSTANCE = it }
+            }
+        }
     }
 
     val token: Flow<String?> =

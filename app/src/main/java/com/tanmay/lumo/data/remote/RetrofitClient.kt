@@ -25,7 +25,7 @@ object RetrofitClient {
 
     fun initialize(context: Context) {
 
-        val sessionManager = SessionManager(
+        val sessionManager = SessionManager.getInstance(
             context.applicationContext
         )
 

@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
                     mutableStateOf(false)
                 }
 
-                val sessionManager = SessionManager(applicationContext)
+                val sessionManager = SessionManager.getInstance(applicationContext)
 
                 val isLoggedIn by sessionManager.isLoggedIn.collectAsState(
                     initial = false
