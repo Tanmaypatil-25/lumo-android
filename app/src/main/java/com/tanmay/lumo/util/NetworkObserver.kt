@@ -5,28 +5,28 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-class NetworkObserver private constructor(context: Context) {
-
-    private val connectivityManager =
+class NetworkObserver @VisibleForTesting internal constructor(
+    context: Context,
+    private val connectivityManager: ConnectivityManager =
         context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+) {
 
-    private val activeNetworks = mutableSetOf<Network>()
+    private var isRegistered = false
 
     private val _isOnline = MutableStateFlow(checkInitialConnection())
     val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            activeNetworks.add(network)
             updateConnectionStatus()
         }
 
         override fun onLost(network: Network) {
-            activeNetworks.remove(network)
             updateConnectionStatus()
         }
 
@@ -44,8 +44,20 @@ class NetworkObserver private constructor(context: Context) {
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .build()
             connectivityManager.registerNetworkCallback(networkRequest, networkCallback)
+            isRegistered = true
         } catch (e: Exception) {
+            isRegistered = false
             _isOnline.value = checkInitialConnection()
+        }
+    }
+
+    fun unregister() {
+        if (!isRegistered) return
+        try {
+            connectivityManager.unregisterNetworkCallback(networkCallback)
+            isRegistered = false
+        } catch (e: IllegalArgumentException) {
+            isRegistered = false
         }
     }
 
