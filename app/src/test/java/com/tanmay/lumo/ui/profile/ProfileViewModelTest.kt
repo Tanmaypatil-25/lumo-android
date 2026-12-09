@@ -1,14 +1,21 @@
 package com.tanmay.lumo.ui.profile
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import com.tanmay.lumo.data.model.UpdateProfileResponse
 import com.tanmay.lumo.data.model.User
 import com.tanmay.lumo.data.repository.AuthRepository
 import com.tanmay.lumo.data.repository.FakeApiService
 import com.tanmay.lumo.ui.auth.MainDispatcherRule
+import com.tanmay.lumo.util.ProfileImageProcessor
+import com.tanmay.lumo.util.ProfileImageResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,6 +25,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.mockito.Mockito.mock
 import retrofit2.Response
 import java.io.IOException
 
@@ -27,15 +35,51 @@ class ProfileViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
+    private lateinit var dummyContext: Context
+    private lateinit var dummyUri: Uri
+
     private lateinit var fakeApiService: FakeApiService
     private lateinit var authRepository: AuthRepository
+    private lateinit var fakeImageProcessor: FakeProfileImageProcessor
     private lateinit var viewModel: ProfileViewModel
+
+    private class FakeProfileImageProcessor : ProfileImageProcessor {
+        var defaultResultToReturn: ProfileImageResult = ProfileImageResult.InvalidUri
+        var resultToReturn: ProfileImageResult
+            get() = defaultResultToReturn
+            set(value) { defaultResultToReturn = value }
+
+        var resultMap = mutableMapOf<Uri, ProfileImageResult>()
+        var processSuspendDeferredMap = mutableMapOf<Uri, CompletableDeferred<Unit>>()
+        var nonCancellableUris = mutableSetOf<Uri>()
+
+        override suspend fun processAndConvertImage(context: Context, uri: Uri): ProfileImageResult {
+            val deferred = processSuspendDeferredMap[uri]
+            if (deferred != null) {
+                if (uri in nonCancellableUris) {
+                    withContext(NonCancellable) {
+                        deferred.await()
+                    }
+                } else {
+                    deferred.await()
+                }
+            }
+            return resultMap[uri] ?: defaultResultToReturn
+        }
+    }
 
     @Before
     fun setup() {
+        dummyContext = mock(Context::class.java)
+        dummyUri = mock(Uri::class.java)
         fakeApiService = FakeApiService()
         authRepository = AuthRepository(fakeApiService)
-        viewModel = ProfileViewModel(authRepository)
+        fakeImageProcessor = FakeProfileImageProcessor()
+        viewModel = ProfileViewModel(
+            repository = authRepository,
+            imageProcessor = fakeImageProcessor,
+            ioDispatcher = mainDispatcherRule.testDispatcher
+        )
     }
 
     // ==========================================
@@ -319,6 +363,167 @@ class ProfileViewModelTest {
             assertNull(state.updatedUser)
             assertNull(state.error)
         }
+    }
+
+    // ==========================================
+    // 3.F Image Selection Flow (onImageSelected)
+    // ==========================================
+
+    @Test
+    fun onImageSelected_whenSuccess_updatesSelectedImageUriAndBase64AndClearsError() {
+        fakeImageProcessor.resultToReturn = ProfileImageResult.Success("data:image/png;base64,valid_bytes_123")
+
+        viewModel.onImageSelected(dummyContext, dummyUri)
+
+        val state = viewModel.uiState.value
+        assertEquals(dummyUri, state.selectedImageUri)
+        assertEquals("data:image/png;base64,valid_bytes_123", state.base64ProfilePic)
+        assertNull(state.imageError)
+    }
+
+    @Test
+    fun onImageSelected_whenFileTooLarge_setsFileTooLargeImageError() {
+        fakeImageProcessor.resultToReturn = ProfileImageResult.FileTooLarge(3000000L)
+
+        viewModel.onImageSelected(dummyContext, dummyUri)
+
+        val state = viewModel.uiState.value
+        assertEquals("Image must be smaller than 2 MB", state.imageError)
+        assertNull(state.selectedImageUri)
+        assertNull(state.base64ProfilePic)
+    }
+
+    @Test
+    fun onImageSelected_whenUnsupportedFormat_setsUnsupportedFormatImageError() {
+        fakeImageProcessor.resultToReturn = ProfileImageResult.UnsupportedFormat("image/gif")
+
+        viewModel.onImageSelected(dummyContext, dummyUri)
+
+        val state = viewModel.uiState.value
+        assertEquals("Only JPG, PNG, and WebP images are allowed", state.imageError)
+        assertNull(state.selectedImageUri)
+        assertNull(state.base64ProfilePic)
+    }
+
+    @Test
+    fun onImageSelected_whenInvalidUri_setsInvalidUriImageError() {
+        fakeImageProcessor.resultToReturn = ProfileImageResult.InvalidUri
+
+        viewModel.onImageSelected(dummyContext, dummyUri)
+
+        val state = viewModel.uiState.value
+        assertEquals("Invalid image file", state.imageError)
+        assertNull(state.selectedImageUri)
+        assertNull(state.base64ProfilePic)
+    }
+
+    @Test
+    fun onImageSelected_whenFailure_setsFailureMessageImageError() {
+        fakeImageProcessor.resultToReturn = ProfileImageResult.Failure("Custom disk read error")
+
+        viewModel.onImageSelected(dummyContext, dummyUri)
+
+        val state = viewModel.uiState.value
+        assertEquals("Custom disk read error", state.imageError)
+        assertNull(state.selectedImageUri)
+        assertNull(state.base64ProfilePic)
+    }
+
+    @Test
+    fun onImageSelected_rapidConsecutiveSelection_cancelsPreviousJobAndAppliesLatestResult() {
+        val uriA = mock(Uri::class.java)
+        val uriB = mock(Uri::class.java)
+
+        val deferredA = CompletableDeferred<Unit>()
+        fakeImageProcessor.processSuspendDeferredMap[uriA] = deferredA
+        fakeImageProcessor.resultToReturn = ProfileImageResult.Success("data:image/png;base64,resultB")
+
+        // Select URI A (starts processing and suspends)
+        viewModel.onImageSelected(dummyContext, uriA)
+
+        // Select URI B immediately (cancels URI A's job and processes URI B)
+        viewModel.onImageSelected(dummyContext, uriB)
+
+        // Now resume URI A's suspended processor
+        deferredA.complete(Unit)
+
+        val state = viewModel.uiState.value
+        assertEquals(uriB, state.selectedImageUri)
+        assertEquals("data:image/png;base64,resultB", state.base64ProfilePic)
+    }
+
+    @Test
+    fun onImageSelected_doesNotAlterLoadingOrTextValidationError() {
+        // Trigger a display name text validation error first
+        viewModel.onFullNameChanged("   ")
+        viewModel.updateProfile()
+        assertEquals("Display name cannot be empty", viewModel.uiState.value.error)
+        assertFalse(viewModel.uiState.value.isLoading)
+
+        fakeImageProcessor.resultToReturn = ProfileImageResult.Success("data:image/jpeg;base64,valid_bytes")
+        viewModel.onImageSelected(dummyContext, dummyUri)
+
+        val state = viewModel.uiState.value
+        assertEquals("Display name cannot be empty", state.error)
+        assertFalse(state.isLoading)
+        assertEquals(dummyUri, state.selectedImageUri)
+        assertEquals("data:image/jpeg;base64,valid_bytes", state.base64ProfilePic)
+    }
+
+    @Test
+    fun onImageSelected_whenJobCancelled_doesNotSetErrorOrApplyResult() {
+        val uriA = mock(Uri::class.java)
+        val uriB = mock(Uri::class.java)
+
+        val deferredA = CompletableDeferred<Unit>()
+        fakeImageProcessor.processSuspendDeferredMap[uriA] = deferredA
+        fakeImageProcessor.resultMap[uriA] = ProfileImageResult.Failure("Job A Error should be ignored")
+        fakeImageProcessor.resultMap[uriB] = ProfileImageResult.Success("data:image/png;base64,uriB")
+
+        // Start URI A (suspends)
+        viewModel.onImageSelected(dummyContext, uriA)
+
+        // Cancel URI A's job by initiating URI B selection
+        viewModel.onImageSelected(dummyContext, uriB)
+
+        // Resume deferred processor for URI A after cancellation
+        deferredA.complete(Unit)
+
+        val state = viewModel.uiState.value
+        assertEquals(uriB, state.selectedImageUri)
+        assertEquals("data:image/png;base64,uriB", state.base64ProfilePic)
+        assertNull(state.imageError)
+    }
+
+    @Test
+    fun onImageSelected_nonCooperativeProcessor_staleResultCannotOverwriteLatestState() {
+        val uriA = mock(Uri::class.java)
+        val uriB = mock(Uri::class.java)
+
+        val deferredA = CompletableDeferred<Unit>()
+        fakeImageProcessor.processSuspendDeferredMap[uriA] = deferredA
+        fakeImageProcessor.nonCancellableUris.add(uriA)
+        fakeImageProcessor.resultMap[uriA] = ProfileImageResult.Failure("Stale Job A Error should be ignored")
+        fakeImageProcessor.resultMap[uriB] = ProfileImageResult.Success("data:image/png;base64,uriB")
+
+        // 1. Select URI A (starts processing and suspends in NonCancellable block)
+        viewModel.onImageSelected(dummyContext, uriA)
+
+        // 2. Select URI B immediately (cancels URI A's job and completes URI B successfully)
+        viewModel.onImageSelected(dummyContext, uriB)
+
+        // Verify URI B's result is set in UI state
+        assertEquals(uriB, viewModel.uiState.value.selectedImageUri)
+        assertEquals("data:image/png;base64,uriB", viewModel.uiState.value.base64ProfilePic)
+
+        // 3. Now complete non-cooperative URI A's suspended work AFTER cancellation
+        deferredA.complete(Unit)
+
+        // 4. Verify URI A's returned stale failure result CANNOT overwrite URI B's state
+        val state = viewModel.uiState.value
+        assertEquals(uriB, state.selectedImageUri)
+        assertEquals("data:image/png;base64,uriB", state.base64ProfilePic)
+        assertNull(state.imageError)
     }
 }
 

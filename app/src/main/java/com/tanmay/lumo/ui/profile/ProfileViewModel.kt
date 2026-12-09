@@ -7,9 +7,11 @@ import androidx.lifecycle.viewModelScope
 import com.tanmay.lumo.data.model.UpdateProfileRequest
 import com.tanmay.lumo.data.model.User
 import com.tanmay.lumo.data.repository.AuthRepository
+import com.tanmay.lumo.util.ProfileImageProcessor
 import com.tanmay.lumo.util.ProfileImageResult
 import com.tanmay.lumo.util.ProfileImageUtil
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,7 +22,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class ProfileViewModel(
-    private val repository: AuthRepository
+    private val repository: AuthRepository,
+    private val imageProcessor: ProfileImageProcessor = ProfileImageProcessor { context, uri ->
+        ProfileImageUtil.processAndConvertImage(context, uri)
+    },
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ProfileUiState())
@@ -66,8 +72,8 @@ class ProfileViewModel(
         imageProcessingJob?.cancel()
 
         var currentJob: Job? = null
-        currentJob = viewModelScope.launch(Dispatchers.IO) {
-            val result = ProfileImageUtil.processAndConvertImage(context, uri)
+        currentJob = viewModelScope.launch(ioDispatcher) {
+            val result = imageProcessor.processAndConvertImage(context, uri)
             if (!isActive) return@launch
 
             withContext(Dispatchers.Main) {
