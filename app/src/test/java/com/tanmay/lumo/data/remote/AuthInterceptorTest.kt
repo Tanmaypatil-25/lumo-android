@@ -3,15 +3,14 @@ package com.tanmay.lumo.data.remote
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import com.tanmay.lumo.BuildConfig
+import com.tanmay.lumo.data.local.FakeDataStore
 import com.tanmay.lumo.data.local.SessionManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import okhttp3.Call
@@ -25,26 +24,16 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
-import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthInterceptorTest {
 
-    @get:Rule
-    val tmpFolder = TemporaryFolder()
-
     private val dummyContext: Context = ContextWrapper(null)
 
-    private fun createSessionManager(testFile: File, scope: TestScope): SessionManager {
-        val dataStore = PreferenceDataStoreFactory.create(
-            scope = scope,
-            produceFile = { testFile }
-        )
+    private fun createSessionManager(dataStore: DataStore<Preferences> = FakeDataStore()): SessionManager {
         return SessionManager(
             context = dummyContext,
             dataStore = dataStore
@@ -92,9 +81,7 @@ class AuthInterceptorTest {
 
     @Test
     fun intercept_backendRequest_withActiveToken_attachesBearerTokenHeader() = runTest {
-        val testFile = tmpFolder.newFile("test_auth_interceptor_1.preferences_pb")
-        val sessionManager = createSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val sessionManager = createSessionManager()
         sessionManager.saveToken("valid_backend_token_123")
 
         val interceptor = AuthInterceptor(sessionManager, scope = this)
@@ -111,9 +98,7 @@ class AuthInterceptorTest {
 
     @Test
     fun intercept_backendRequest_withNullToken_doesNotAttachAuthorizationHeader() = runTest {
-        val testFile = tmpFolder.newFile("test_auth_interceptor_2.preferences_pb")
-        val sessionManager = createSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val sessionManager = createSessionManager()
 
         val interceptor = AuthInterceptor(sessionManager, scope = this)
 
@@ -129,9 +114,7 @@ class AuthInterceptorTest {
 
     @Test
     fun intercept_backendRequest_withBlankToken_doesNotAttachAuthorizationHeader() = runTest {
-        val testFile = tmpFolder.newFile("test_auth_interceptor_3.preferences_pb")
-        val sessionManager = createSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val sessionManager = createSessionManager()
         sessionManager.saveToken("   ")
 
         val interceptor = AuthInterceptor(sessionManager, scope = this)
@@ -148,9 +131,7 @@ class AuthInterceptorTest {
 
     @Test
     fun intercept_backendRequest_withPreExistingHeader_overwritesWithActiveToken() = runTest {
-        val testFile = tmpFolder.newFile("test_auth_interceptor_4.preferences_pb")
-        val sessionManager = createSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val sessionManager = createSessionManager()
         sessionManager.saveToken("new_active_token_789")
 
         val interceptor = AuthInterceptor(sessionManager, scope = this)
@@ -170,9 +151,7 @@ class AuthInterceptorTest {
 
     @Test
     fun intercept_backendRequest_withPreExistingHeaderAndNullToken_removesPreExistingHeader() = runTest {
-        val testFile = tmpFolder.newFile("test_auth_interceptor_5.preferences_pb")
-        val sessionManager = createSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val sessionManager = createSessionManager()
 
         val interceptor = AuthInterceptor(sessionManager, scope = this)
 
@@ -191,9 +170,7 @@ class AuthInterceptorTest {
 
     @Test
     fun intercept_backendRequest_matchingSchemeHostAndPort_attachesBearerTokenHeader() = runTest {
-        val testFile = tmpFolder.newFile("test_auth_interceptor_6.preferences_pb")
-        val sessionManager = createSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val sessionManager = createSessionManager()
         sessionManager.saveToken("token_origin_test")
 
         val interceptor = AuthInterceptor(sessionManager, scope = this)
@@ -215,9 +192,7 @@ class AuthInterceptorTest {
 
     @Test
     fun intercept_externalRequest_cloudinaryHost_doesNotAttachToken() = runTest {
-        val testFile = tmpFolder.newFile("test_auth_interceptor_7.preferences_pb")
-        val sessionManager = createSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val sessionManager = createSessionManager()
         sessionManager.saveToken("secret_user_jwt")
 
         val interceptor = AuthInterceptor(sessionManager, scope = this)
@@ -234,9 +209,7 @@ class AuthInterceptorTest {
 
     @Test
     fun intercept_externalRequest_differentHostname_doesNotAttachToken() = runTest {
-        val testFile = tmpFolder.newFile("test_auth_interceptor_8.preferences_pb")
-        val sessionManager = createSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val sessionManager = createSessionManager()
         sessionManager.saveToken("secret_user_jwt")
 
         val interceptor = AuthInterceptor(sessionManager, scope = this)
@@ -253,9 +226,7 @@ class AuthInterceptorTest {
 
     @Test
     fun intercept_externalRequest_differentPort_doesNotAttachToken() = runTest {
-        val testFile = tmpFolder.newFile("test_auth_interceptor_9.preferences_pb")
-        val sessionManager = createSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val sessionManager = createSessionManager()
         sessionManager.saveToken("secret_user_jwt")
 
         val interceptor = AuthInterceptor(sessionManager, scope = this)
@@ -273,9 +244,7 @@ class AuthInterceptorTest {
 
     @Test
     fun intercept_externalRequest_differentScheme_doesNotAttachToken() = runTest {
-        val testFile = tmpFolder.newFile("test_auth_interceptor_10.preferences_pb")
-        val sessionManager = createSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val sessionManager = createSessionManager()
         sessionManager.saveToken("secret_user_jwt")
 
         val interceptor = AuthInterceptor(sessionManager, scope = this)
@@ -293,9 +262,7 @@ class AuthInterceptorTest {
 
     @Test
     fun intercept_externalRequest_withPreExistingHeader_stripsPreExistingAuthorizationHeader() = runTest {
-        val testFile = tmpFolder.newFile("test_auth_interceptor_11.preferences_pb")
-        val sessionManager = createSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val sessionManager = createSessionManager()
         sessionManager.saveToken("secret_user_jwt")
 
         val interceptor = AuthInterceptor(sessionManager, scope = this)
@@ -319,9 +286,7 @@ class AuthInterceptorTest {
 
     @Test
     fun intercept_backendResponse401_protectedEndpoint_clearsSession() = runTest {
-        val testFile = tmpFolder.newFile("test_auth_interceptor_12.preferences_pb")
-        val sessionManager = createSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val sessionManager = createSessionManager()
         sessionManager.saveToken("expired_backend_token")
 
         val interceptor = AuthInterceptor(sessionManager, scope = this)
@@ -342,9 +307,7 @@ class AuthInterceptorTest {
 
     @Test
     fun intercept_backendResponse401_loginEndpoint_doesNotClearSession() = runTest {
-        val testFile = tmpFolder.newFile("test_auth_interceptor_13.preferences_pb")
-        val sessionManager = createSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val sessionManager = createSessionManager()
         sessionManager.saveToken("active_user_token")
 
         val interceptor = AuthInterceptor(sessionManager, scope = this)
@@ -364,9 +327,7 @@ class AuthInterceptorTest {
 
     @Test
     fun intercept_backendResponse401_signupEndpoint_doesNotClearSession() = runTest {
-        val testFile = tmpFolder.newFile("test_auth_interceptor_14.preferences_pb")
-        val sessionManager = createSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val sessionManager = createSessionManager()
         sessionManager.saveToken("active_user_token")
 
         val interceptor = AuthInterceptor(sessionManager, scope = this)
@@ -386,9 +347,7 @@ class AuthInterceptorTest {
 
     @Test
     fun intercept_backendResponseNon401_doesNotClearSession() = runTest {
-        val testFile = tmpFolder.newFile("test_auth_interceptor_15.preferences_pb")
-        val sessionManager = createSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val sessionManager = createSessionManager()
         sessionManager.saveToken("valid_active_token")
 
         val interceptor = AuthInterceptor(sessionManager, scope = this)
@@ -411,9 +370,7 @@ class AuthInterceptorTest {
 
     @Test
     fun intercept_externalResponse401_doesNotClearSession() = runTest {
-        val testFile = tmpFolder.newFile("test_auth_interceptor_16.preferences_pb")
-        val sessionManager = createSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val sessionManager = createSessionManager()
         sessionManager.saveToken("valid_active_token")
 
         val interceptor = AuthInterceptor(sessionManager, scope = this)
@@ -433,9 +390,7 @@ class AuthInterceptorTest {
 
     @Test
     fun intercept_backendResponse401_staleToken_doesNotClearNewerToken() = runTest {
-        val testFile = tmpFolder.newFile("test_auth_interceptor_17.preferences_pb")
-        val sessionManager = createSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val sessionManager = createSessionManager()
 
         // Establish original token when request was initiated
         sessionManager.saveToken("stale_token_123")
@@ -465,9 +420,7 @@ class AuthInterceptorTest {
 
     @Test
     fun intercept_backendResponse401_whenTokenAlreadyNullOrBlank_doesNotThrowOrModifySession() = runTest {
-        val testFile = tmpFolder.newFile("test_auth_interceptor_18.preferences_pb")
-        val sessionManager = createSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val sessionManager = createSessionManager()
 
         val interceptor = AuthInterceptor(sessionManager, scope = this)
 
@@ -489,11 +442,7 @@ class AuthInterceptorTest {
 
     @Test
     fun intercept_backendResponse401_whenSessionManagerThrowsGeneralException_catchesExceptionAndReturnsResponse() = runTest {
-        val testFile = tmpFolder.newFile("test_auth_interceptor_19.preferences_pb")
-        val baseDataStore = PreferenceDataStoreFactory.create(
-            scope = this,
-            produceFile = { testFile }
-        )
+        val baseDataStore = FakeDataStore()
         val initialSessionManager = SessionManager(dummyContext, baseDataStore)
         initialSessionManager.saveToken("valid_token")
 
@@ -524,11 +473,7 @@ class AuthInterceptorTest {
 
     @Test
     fun intercept_backendResponse401_whenSessionManagerThrowsCancellationException_rethrowsCancellationException() = runTest {
-        val testFile = tmpFolder.newFile("test_auth_interceptor_20.preferences_pb")
-        val baseDataStore = PreferenceDataStoreFactory.create(
-            scope = this,
-            produceFile = { testFile }
-        )
+        val baseDataStore = FakeDataStore()
         val initialSessionManager = SessionManager(dummyContext, baseDataStore)
         initialSessionManager.saveToken("valid_token")
 

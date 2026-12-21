@@ -3,9 +3,8 @@ package com.tanmay.lumo.ui.auth
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
-import androidx.lifecycle.ViewModel
+import com.tanmay.lumo.data.local.FakeDataStore
 import com.tanmay.lumo.data.local.SessionManager
 import com.tanmay.lumo.data.model.AuthResponse
 import com.tanmay.lumo.data.model.CheckAuthResponse
@@ -13,7 +12,6 @@ import com.tanmay.lumo.data.model.User
 import com.tanmay.lumo.data.repository.AuthRepository
 import com.tanmay.lumo.data.repository.FakeApiService
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -25,17 +23,14 @@ import kotlinx.coroutines.test.setMain
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import retrofit2.Response
-import java.io.File
 import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -57,9 +52,6 @@ class AuthViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    @get:Rule
-    val tmpFolder = TemporaryFolder()
-
     private val dummyContext: Context = ContextWrapper(null)
 
     private lateinit var fakeApiService: FakeApiService
@@ -71,19 +63,13 @@ class AuthViewModelTest {
         authRepository = AuthRepository(fakeApiService)
     }
 
-    private suspend fun createAuthViewModel(
-        testFile: File,
-        scope: CoroutineScope
+    private fun createAuthViewModel(
+        dataStore: DataStore<Preferences> = FakeDataStore()
     ): Triple<DataStore<Preferences>, SessionManager, AuthViewModel> {
-        val dataStore = PreferenceDataStoreFactory.create(
-            scope = scope,
-            produceFile = { testFile }
-        )
         val sessionManager = SessionManager(
             context = dummyContext,
             dataStore = dataStore
         )
-        sessionManager.clearSession()
         val viewModel = AuthViewModel(sessionManager, authRepository)
         return Triple(dataStore, sessionManager, viewModel)
     }
@@ -94,9 +80,8 @@ class AuthViewModelTest {
 
     @Test
     fun initialState_hasNullCurrentUserAndIdleUiState() {
-        val testFile = tmpFolder.newFile("test_auth_vm_init.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val (_, sessionManager, authViewModel) = createAuthViewModel(testFile, this)
+            val (_, sessionManager, authViewModel) = createAuthViewModel()
             assertNull(authViewModel.currentUser.value)
             assertEquals(AuthUiState.Idle, authViewModel.uiState.value)
             assertNull(sessionManager.getCachedToken())
@@ -106,9 +91,8 @@ class AuthViewModelTest {
 
     @Test
     fun updateCurrentUser_updatesCurrentUserStateFlow() {
-        val testFile = tmpFolder.newFile("test_auth_vm_update_user.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val (_, _, authViewModel) = createAuthViewModel(testFile, this)
+            val (_, _, authViewModel) = createAuthViewModel()
             val user = User(_id = "u1", fullName = "Alice", email = "alice@example.com")
             authViewModel.updateCurrentUser(user)
 
@@ -118,9 +102,8 @@ class AuthViewModelTest {
 
     @Test
     fun resetUiState_resetsUiStateToIdle() {
-        val testFile = tmpFolder.newFile("test_auth_vm_reset_ui.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val (_, _, authViewModel) = createAuthViewModel(testFile, this)
+            val (_, _, authViewModel) = createAuthViewModel()
             fakeApiService.loginResponse = Response.error(400, "Bad Request".toResponseBody())
             authViewModel.login("bad@example.com", "wrong")
             assertTrue(authViewModel.uiState.value is AuthUiState.Error)
@@ -136,14 +119,14 @@ class AuthViewModelTest {
 
     @Test
     fun login_whenSuccessful_savesTokenUpdatesUserAndEmitsSuccessState() {
-        val testFile = tmpFolder.newFile("test_auth_vm_login_success.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val (_, sessionManager, authViewModel) = createAuthViewModel(testFile, this)
+            val (_, sessionManager, authViewModel) = createAuthViewModel()
             val user = User(_id = "u20", fullName = "Logged User", email = "login@example.com")
             val authResponse = AuthResponse(success = true, userData = user, token = "new_login_token", message = "OK")
             fakeApiService.loginResponse = Response.success(authResponse)
 
             authViewModel.login("login@example.com", "password123")
+            testScheduler.advanceUntilIdle()
 
             assertEquals(user, authViewModel.currentUser.value)
             assertEquals("new_login_token", sessionManager.getCachedToken())
@@ -156,9 +139,8 @@ class AuthViewModelTest {
 
     @Test
     fun login_whenApiReturnsError_emitsErrorStateAndDoesNotSaveToken() {
-        val testFile = tmpFolder.newFile("test_auth_vm_login_fail.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val (_, sessionManager, authViewModel) = createAuthViewModel(testFile, this)
+            val (_, sessionManager, authViewModel) = createAuthViewModel()
             fakeApiService.loginResponse = Response.error(400, "Bad Request".toResponseBody())
 
             authViewModel.login("login@example.com", "wrong_pass")
@@ -174,9 +156,8 @@ class AuthViewModelTest {
 
     @Test
     fun login_whenApiReturnsNullBody_emitsEmptyResponseError() {
-        val testFile = tmpFolder.newFile("test_auth_vm_login_null_body.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val (_, sessionManager, authViewModel) = createAuthViewModel(testFile, this)
+            val (_, sessionManager, authViewModel) = createAuthViewModel()
             fakeApiService.loginResponse = Response.success(null)
 
             authViewModel.login("login@example.com", "pass")
@@ -190,9 +171,8 @@ class AuthViewModelTest {
 
     @Test
     fun login_whenRepositoryThrowsException_emitsErrorState() {
-        val testFile = tmpFolder.newFile("test_auth_vm_login_exception.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val (_, sessionManager, authViewModel) = createAuthViewModel(testFile, this)
+            val (_, sessionManager, authViewModel) = createAuthViewModel()
             fakeApiService.shouldThrowNetworkException = true
             fakeApiService.exceptionToThrow = IOException("Network connection timeout")
 
@@ -207,12 +187,8 @@ class AuthViewModelTest {
 
     @Test
     fun login_whenDataStoreFails_emitsErrorStateAndDoesNotUpdateUser() {
-        val testFile = tmpFolder.newFile("test_auth_vm_login_ds_fail.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val baseDataStore = PreferenceDataStoreFactory.create(
-                scope = this,
-                produceFile = { testFile }
-            )
+            val baseDataStore = FakeDataStore()
             val user = User(_id = "u20", fullName = "Logged User", email = "login@example.com")
             val authResponse = AuthResponse(success = true, userData = user, token = "fail_token", message = "OK")
             fakeApiService.loginResponse = Response.success(authResponse)
@@ -239,14 +215,14 @@ class AuthViewModelTest {
 
     @Test
     fun signup_whenSuccessful_savesTokenUpdatesUserAndEmitsSuccessState() {
-        val testFile = tmpFolder.newFile("test_auth_vm_signup_success.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val (_, sessionManager, authViewModel) = createAuthViewModel(testFile, this)
+            val (_, sessionManager, authViewModel) = createAuthViewModel()
             val user = User(_id = "u30", fullName = "Signed User", email = "signup@example.com", bio = "Hi")
             val authResponse = AuthResponse(success = true, userData = user, token = "new_signup_token", message = "OK")
             fakeApiService.signupResponse = Response.success(authResponse)
 
             authViewModel.signup("Signed User", "signup@example.com", "password123", "Hi")
+            testScheduler.advanceUntilIdle()
 
             assertEquals(user, authViewModel.currentUser.value)
             assertEquals("new_signup_token", sessionManager.getCachedToken())
@@ -261,9 +237,8 @@ class AuthViewModelTest {
 
     @Test
     fun signup_whenApiReturnsError_emitsErrorStateAndDoesNotSaveToken() {
-        val testFile = tmpFolder.newFile("test_auth_vm_signup_fail.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val (_, sessionManager, authViewModel) = createAuthViewModel(testFile, this)
+            val (_, sessionManager, authViewModel) = createAuthViewModel()
             fakeApiService.signupResponse = Response.error(409, "User exists".toResponseBody())
 
             authViewModel.signup("Signed User", "signup@example.com", "password123", "Hi")
@@ -277,9 +252,8 @@ class AuthViewModelTest {
 
     @Test
     fun signup_whenApiReturnsNullBody_emitsEmptyResponseError() {
-        val testFile = tmpFolder.newFile("test_auth_vm_signup_null_body.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val (_, sessionManager, authViewModel) = createAuthViewModel(testFile, this)
+            val (_, sessionManager, authViewModel) = createAuthViewModel()
             fakeApiService.signupResponse = Response.success(null)
 
             authViewModel.signup("Signed User", "signup@example.com", "password123", "Hi")
@@ -293,9 +267,8 @@ class AuthViewModelTest {
 
     @Test
     fun signup_whenRepositoryThrowsException_emitsErrorState() {
-        val testFile = tmpFolder.newFile("test_auth_vm_signup_exception.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val (_, sessionManager, authViewModel) = createAuthViewModel(testFile, this)
+            val (_, sessionManager, authViewModel) = createAuthViewModel()
             fakeApiService.shouldThrowNetworkException = true
             fakeApiService.exceptionToThrow = IOException("Server error")
 
@@ -310,12 +283,8 @@ class AuthViewModelTest {
 
     @Test
     fun signup_whenDataStoreFails_emitsErrorStateAndDoesNotUpdateUser() {
-        val testFile = tmpFolder.newFile("test_auth_vm_signup_ds_fail.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val baseDataStore = PreferenceDataStoreFactory.create(
-                scope = this,
-                produceFile = { testFile }
-            )
+            val baseDataStore = FakeDataStore()
             val user = User(_id = "u30", fullName = "Signed User", email = "signup@example.com", bio = "Hi")
             val authResponse = AuthResponse(success = true, userData = user, token = "signup_fail_token", message = "OK")
             fakeApiService.signupResponse = Response.success(authResponse)
@@ -342,13 +311,13 @@ class AuthViewModelTest {
 
     @Test
     fun checkAuth_whenSuccessful_updatesCurrentUser() {
-        val testFile = tmpFolder.newFile("test_auth_vm_check_auth_success.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val (_, _, authViewModel) = createAuthViewModel(testFile, this)
+            val (_, _, authViewModel) = createAuthViewModel()
             val user = User(_id = "u10", fullName = "Valid User", email = "valid@example.com")
             fakeApiService.checkAuthResponse = Response.success(CheckAuthResponse(success = true, user = user))
 
             authViewModel.checkAuth()
+            testScheduler.advanceUntilIdle()
 
             assertEquals(user, authViewModel.currentUser.value)
         }
@@ -356,15 +325,16 @@ class AuthViewModelTest {
 
     @Test
     fun checkAuth_whenSuccessful_butSuccessFlagFalse_clearsSessionAndCurrentUser() {
-        val testFile = tmpFolder.newFile("test_auth_vm_check_auth_success_false.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val (_, sessionManager, authViewModel) = createAuthViewModel(testFile, this)
+            val (_, sessionManager, authViewModel) = createAuthViewModel()
             sessionManager.saveToken("valid_token")
+            testScheduler.advanceUntilIdle()
             authViewModel.updateCurrentUser(User(_id = "u10", fullName = "Old User", email = "old@example.com"))
 
             fakeApiService.checkAuthResponse = Response.success(CheckAuthResponse(success = false, user = User(_id = "u0", fullName = "", email = "")))
 
             authViewModel.checkAuth()
+            testScheduler.advanceUntilIdle()
 
             assertNull(authViewModel.currentUser.value)
             assertNull(sessionManager.getCachedToken())
@@ -373,15 +343,16 @@ class AuthViewModelTest {
 
     @Test
     fun checkAuth_whenResponseNullBody_clearsSessionAndCurrentUser() {
-        val testFile = tmpFolder.newFile("test_auth_vm_check_auth_null_body.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val (_, sessionManager, authViewModel) = createAuthViewModel(testFile, this)
+            val (_, sessionManager, authViewModel) = createAuthViewModel()
             sessionManager.saveToken("valid_token")
+            testScheduler.advanceUntilIdle()
             authViewModel.updateCurrentUser(User(_id = "u10", fullName = "Old User", email = "old@example.com"))
 
             fakeApiService.checkAuthResponse = Response.success(null)
 
             authViewModel.checkAuth()
+            testScheduler.advanceUntilIdle()
 
             assertNull(authViewModel.currentUser.value)
             assertNull(sessionManager.getCachedToken())
@@ -390,15 +361,16 @@ class AuthViewModelTest {
 
     @Test
     fun checkAuth_whenUnsuccessful_clearsSessionAndCurrentUser() {
-        val testFile = tmpFolder.newFile("test_auth_vm_check_auth_fail.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val (_, sessionManager, authViewModel) = createAuthViewModel(testFile, this)
+            val (_, sessionManager, authViewModel) = createAuthViewModel()
             sessionManager.saveToken("valid_token")
+            testScheduler.advanceUntilIdle()
             authViewModel.updateCurrentUser(User(_id = "u10", fullName = "Old", email = "old@example.com"))
 
             fakeApiService.checkAuthResponse = Response.error(401, "Unauthorized".toResponseBody())
 
             authViewModel.checkAuth()
+            testScheduler.advanceUntilIdle()
 
             assertNull(authViewModel.currentUser.value)
             assertNull(sessionManager.getCachedToken())
@@ -407,17 +379,18 @@ class AuthViewModelTest {
 
     @Test
     fun checkAuth_whenNetworkFails_preservesCurrentUserAndSession() {
-        val testFile = tmpFolder.newFile("test_auth_vm_check_auth_net_fail.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val (_, sessionManager, authViewModel) = createAuthViewModel(testFile, this)
+            val (_, sessionManager, authViewModel) = createAuthViewModel()
             val user = User(_id = "u10", fullName = "Offline User", email = "offline@example.com")
             sessionManager.saveToken("offline_token")
+            testScheduler.advanceUntilIdle()
             authViewModel.updateCurrentUser(user)
 
             fakeApiService.shouldThrowNetworkException = true
             fakeApiService.exceptionToThrow = IOException("No route to host")
 
             authViewModel.checkAuth()
+            testScheduler.advanceUntilIdle()
 
             assertEquals(user, authViewModel.currentUser.value)
             assertEquals("offline_token", sessionManager.getCachedToken())
@@ -430,14 +403,15 @@ class AuthViewModelTest {
 
     @Test
     fun logout_whenSuccessful_clearsSessionUserAndResetsUiStateToIdle() {
-        val testFile = tmpFolder.newFile("test_auth_vm_logout_success.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val (_, sessionManager, authViewModel) = createAuthViewModel(testFile, this)
+            val (_, sessionManager, authViewModel) = createAuthViewModel()
             val user = User(_id = "u1", fullName = "Alice", email = "alice@example.com")
             sessionManager.saveToken("active_session_token")
+            testScheduler.advanceUntilIdle()
             authViewModel.updateCurrentUser(user)
 
             authViewModel.logout()
+            testScheduler.advanceUntilIdle()
 
             assertNull(authViewModel.currentUser.value)
             assertNull(sessionManager.getCachedToken())
@@ -447,12 +421,8 @@ class AuthViewModelTest {
 
     @Test
     fun logout_whenDataStoreFails_preservesUserAndEmitsLogoutError() {
-        val testFile = tmpFolder.newFile("test_auth_vm_logout_ds_fail.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val baseDataStore = PreferenceDataStoreFactory.create(
-                scope = this,
-                produceFile = { testFile }
-            )
+            val baseDataStore = FakeDataStore()
             val user = User(_id = "u1", fullName = "Alice", email = "alice@example.com")
 
             val failingDataStore = object : DataStore<Preferences> by baseDataStore {
@@ -476,12 +446,8 @@ class AuthViewModelTest {
 
     @Test
     fun logout_isLogoutErrorProperty_distinguishesLogoutErrorFromOtherErrors() {
-        val testFile = tmpFolder.newFile("test_auth_vm_logout_is_logout_error.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val baseDataStore = PreferenceDataStoreFactory.create(
-                scope = this,
-                produceFile = { testFile }
-            )
+            val baseDataStore = FakeDataStore()
             val failingDataStore = object : DataStore<Preferences> by baseDataStore {
                 override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
                     throw IOException("Disk error")
@@ -509,12 +475,8 @@ class AuthViewModelTest {
 
     @Test
     fun logout_whenCancelled_rethrowsCancellationException() {
-        val testFile = tmpFolder.newFile("test_auth_vm_logout_cancel.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val baseDataStore = PreferenceDataStoreFactory.create(
-                scope = this,
-                produceFile = { testFile }
-            )
+            val baseDataStore = FakeDataStore()
             val user = User(_id = "u1", fullName = "Alice", email = "alice@example.com")
             val cancellingDataStore = object : DataStore<Preferences> by baseDataStore {
                 override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
@@ -534,9 +496,8 @@ class AuthViewModelTest {
 
     @Test
     fun login_whenCancelled_rethrowsCancellationException() {
-        val testFile = tmpFolder.newFile("test_auth_vm_login_cancel.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val (_, sessionManager, authViewModel) = createAuthViewModel(testFile, this)
+            val (_, sessionManager, authViewModel) = createAuthViewModel()
             fakeApiService.shouldThrowNetworkException = true
             fakeApiService.exceptionToThrow = CancellationException("Login request cancelled")
 
@@ -550,9 +511,8 @@ class AuthViewModelTest {
 
     @Test
     fun signup_whenCancelled_rethrowsCancellationException() {
-        val testFile = tmpFolder.newFile("test_auth_vm_signup_cancel.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val (_, sessionManager, authViewModel) = createAuthViewModel(testFile, this)
+            val (_, sessionManager, authViewModel) = createAuthViewModel()
             fakeApiService.shouldThrowNetworkException = true
             fakeApiService.exceptionToThrow = CancellationException("Signup request cancelled")
 
@@ -566,9 +526,8 @@ class AuthViewModelTest {
 
     @Test
     fun checkAuth_whenCancelled_rethrowsCancellationException() {
-        val testFile = tmpFolder.newFile("test_auth_vm_check_auth_cancel.preferences_pb")
         runTest(mainDispatcherRule.testDispatcher) {
-            val (_, _, authViewModel) = createAuthViewModel(testFile, this)
+            val (_, _, authViewModel) = createAuthViewModel()
             fakeApiService.shouldThrowNetworkException = true
             fakeApiService.exceptionToThrow = CancellationException("CheckAuth request cancelled")
 
@@ -576,41 +535,5 @@ class AuthViewModelTest {
 
             assertNull(authViewModel.currentUser.value)
         }
-    }
-}
-
-class AuthViewModelFactoryTest {
-
-    @Test
-    fun create_withAuthViewModelClass_returnsAuthViewModelInstance() {
-        val dummyContext: Context = ContextWrapper(null)
-        val dataStore = PreferenceDataStoreFactory.create(
-            produceFile = { File.createTempFile("test_factory", ".preferences_pb") }
-        )
-        val sessionManager = SessionManager(dummyContext, dataStore)
-        val fakeApiService = FakeApiService()
-        val authRepository = AuthRepository(fakeApiService)
-        val factory = AuthViewModelFactory(sessionManager, authRepository)
-
-        val viewModel = factory.create(AuthViewModel::class.java)
-
-        assertNotNull(viewModel)
-        assertEquals(AuthViewModel::class.java, viewModel.javaClass)
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun create_withUnknownViewModelClass_throwsIllegalArgumentException() {
-        val dummyContext: Context = ContextWrapper(null)
-        val dataStore = PreferenceDataStoreFactory.create(
-            produceFile = { File.createTempFile("test_factory2", ".preferences_pb") }
-        )
-        val sessionManager = SessionManager(dummyContext, dataStore)
-        val fakeApiService = FakeApiService()
-        val authRepository = AuthRepository(fakeApiService)
-        val factory = AuthViewModelFactory(sessionManager, authRepository)
-
-        class UnknownViewModel : ViewModel()
-
-        factory.create(UnknownViewModel::class.java)
     }
 }

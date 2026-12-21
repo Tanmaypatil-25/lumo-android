@@ -3,14 +3,16 @@ package com.tanmay.lumo.data.local
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,6 +25,18 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
 
+class FakeDataStore(initialPreferences: Preferences = emptyPreferences()) : DataStore<Preferences> {
+    private val _data = MutableStateFlow(initialPreferences)
+    override val data: Flow<Preferences> = _data.asStateFlow()
+
+    override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+        val current = _data.value
+        val updated = transform(current)
+        _data.value = updated
+        return updated
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionManagerTest {
 
@@ -33,11 +47,8 @@ class SessionManagerTest {
         override fun getApplicationContext(): Context = this
     }
 
-    private fun createTestSessionManager(testFile: File, scope: TestScope): Pair<DataStore<Preferences>, SessionManager> {
-        val dataStore = PreferenceDataStoreFactory.create(
-            scope = scope,
-            produceFile = { testFile }
-        )
+    private fun createInMemorySessionManager(): Pair<DataStore<Preferences>, SessionManager> {
+        val dataStore = FakeDataStore()
         val sessionManager = SessionManager(
             context = dummyContext,
             dataStore = dataStore
@@ -55,9 +66,7 @@ class SessionManagerTest {
 
     @Test
     fun saveToken_persistsTokenAndUpdatesInMemoryCache() = runTest {
-        val testFile = tmpFolder.newFile("test_session_1.preferences_pb")
-        val (_, sessionManager) = createTestSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val (_, sessionManager) = createInMemorySessionManager()
 
         sessionManager.saveToken("initial_token")
 
@@ -68,9 +77,7 @@ class SessionManagerTest {
 
     @Test
     fun saveToken_replacingExistingToken_updatesBothDataStoreAndCache() = runTest {
-        val testFile = tmpFolder.newFile("test_session_2.preferences_pb")
-        val (_, sessionManager) = createTestSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val (_, sessionManager) = createInMemorySessionManager()
 
         sessionManager.saveToken("token_v1")
         assertEquals("token_v1", sessionManager.getCachedToken())
@@ -82,9 +89,7 @@ class SessionManagerTest {
 
     @Test
     fun clearSession_removesTokenFromDataStoreAndCache() = runTest {
-        val testFile = tmpFolder.newFile("test_session_3.preferences_pb")
-        val (_, sessionManager) = createTestSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val (_, sessionManager) = createInMemorySessionManager()
 
         sessionManager.saveToken("active_token")
         assertEquals("active_token", sessionManager.getCachedToken())
@@ -98,9 +103,7 @@ class SessionManagerTest {
 
     @Test
     fun clearSessionIfTokenMatches_withMatchingToken_clearsSessionAndReturnsTrue() = runTest {
-        val testFile = tmpFolder.newFile("test_session_4.preferences_pb")
-        val (_, sessionManager) = createTestSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val (_, sessionManager) = createInMemorySessionManager()
 
         sessionManager.saveToken("active_token")
 
@@ -113,9 +116,7 @@ class SessionManagerTest {
 
     @Test
     fun clearSessionIfTokenMatches_withMismatchingToken_returnsFalseAndPreservesSession() = runTest {
-        val testFile = tmpFolder.newFile("test_session_5.preferences_pb")
-        val (_, sessionManager) = createTestSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val (_, sessionManager) = createInMemorySessionManager()
 
         sessionManager.saveToken("current_token")
 
@@ -128,9 +129,7 @@ class SessionManagerTest {
 
     @Test
     fun clearSessionIfTokenMatches_withBlankToken_returnsFalseWithoutModifyingSession() = runTest {
-        val testFile = tmpFolder.newFile("test_session_6.preferences_pb")
-        val (_, sessionManager) = createTestSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val (_, sessionManager) = createInMemorySessionManager()
 
         sessionManager.saveToken("active_token")
 
@@ -142,9 +141,7 @@ class SessionManagerTest {
 
     @Test
     fun clearSessionIfTokenMatches_staleTokenFromOldSession_doesNotClearNewerSession() = runTest {
-        val testFile = tmpFolder.newFile("test_session_7.preferences_pb")
-        val (_, sessionManager) = createTestSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val (_, sessionManager) = createInMemorySessionManager()
 
         sessionManager.saveToken("old_session_token")
         sessionManager.saveToken("new_session_token")
@@ -158,11 +155,7 @@ class SessionManagerTest {
 
     @Test(expected = IOException::class)
     fun saveToken_whenDataStoreFails_propagatesExceptionAndPreservesOriginalCache() = runTest {
-        val testFile = tmpFolder.newFile("test_session_8.preferences_pb")
-        val baseDataStore = PreferenceDataStoreFactory.create(
-            scope = this,
-            produceFile = { testFile }
-        )
+        val baseDataStore = FakeDataStore()
         var shouldFail = false
         val failingDataStore = object : DataStore<Preferences> by baseDataStore {
             override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
@@ -191,11 +184,7 @@ class SessionManagerTest {
 
     @Test(expected = IOException::class)
     fun clearSession_whenDataStoreFails_propagatesExceptionAndPreservesCache() = runTest {
-        val testFile = tmpFolder.newFile("test_session_9.preferences_pb")
-        val baseDataStore = PreferenceDataStoreFactory.create(
-            scope = this,
-            produceFile = { testFile }
-        )
+        val baseDataStore = FakeDataStore()
         var shouldFail = false
         val failingDataStore = object : DataStore<Preferences> by baseDataStore {
             override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
@@ -224,11 +213,7 @@ class SessionManagerTest {
 
     @Test
     fun clearSessionIfTokenMatches_whenDataStoreFails_propagatesExceptionAndPreservesCache() = runTest {
-        val testFile = tmpFolder.newFile("test_session_10.preferences_pb")
-        val baseDataStore = PreferenceDataStoreFactory.create(
-            scope = this,
-            produceFile = { testFile }
-        )
+        val baseDataStore = FakeDataStore()
         var shouldFail = false
         val failingDataStore = object : DataStore<Preferences> by baseDataStore {
             override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
@@ -261,9 +246,7 @@ class SessionManagerTest {
 
     @Test
     fun concurrentSaveAndClearOperations_executeSerialitativelyWithoutCorruption() = runTest {
-        val testFile = tmpFolder.newFile("test_session_11.preferences_pb")
-        val (dataStore, sessionManager) = createTestSessionManager(testFile, this)
-        sessionManager.clearSession()
+        val (dataStore, sessionManager) = createInMemorySessionManager()
 
         sessionManager.saveToken("base_token")
 

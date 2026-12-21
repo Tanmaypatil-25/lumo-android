@@ -20,3 +20,8 @@ replay_pid*.log
 
 # JVM crash logs
 hs_err_pid*.log
+
+# Keystore & Signing Secrets
+*.jks
+*.keystore
+keystore.properties

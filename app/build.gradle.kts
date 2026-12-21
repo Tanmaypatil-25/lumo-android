@@ -1,3 +1,5 @@
+import java.io.FileInputStream
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
@@ -5,6 +7,32 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties()
+
+if (keystorePropertiesFile.exists() && keystorePropertiesFile.isFile) {
+    try {
+        FileInputStream(keystorePropertiesFile).use { stream ->
+            keystoreProperties.load(stream)
+        }
+    } catch (_: Exception) {
+        // Fallback for file read errors
+    }
+}
+
+val releaseStoreFilePath = keystoreProperties.getProperty("LUMO_UPLOAD_STORE_FILE")?.trim()?.removeSurrounding("\"")?.removeSurrounding("'")
+val releaseStorePassword = keystoreProperties.getProperty("LUMO_UPLOAD_STORE_PASSWORD")?.trim()?.removeSurrounding("\"")?.removeSurrounding("'")
+val releaseKeyAlias = keystoreProperties.getProperty("LUMO_UPLOAD_KEY_ALIAS")?.trim()?.removeSurrounding("\"")?.removeSurrounding("'")
+val releaseKeyPassword = keystoreProperties.getProperty("LUMO_UPLOAD_KEY_PASSWORD")?.trim()?.removeSurrounding("\"")?.removeSurrounding("'")
+
+val resolvedStoreFile = if (!releaseStoreFilePath.isNullOrBlank()) file(releaseStoreFilePath) else null
+val hasValidStoreFile = resolvedStoreFile != null && resolvedStoreFile.exists()
+
+val hasReleaseSigningConfig = hasValidStoreFile &&
+        !releaseStorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank()
 
 android {
     namespace = "com.tanmay.lumo"
@@ -28,8 +56,22 @@ android {
         )
     }
 
+    signingConfigs {
+        create("release") {
+            if (hasReleaseSigningConfig) {
+                storeFile = resolvedStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
-        release {
+        getByName("release") {
+            if (hasReleaseSigningConfig) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             optimization {
                 enable = false
             }
@@ -80,6 +122,32 @@ dependencies {
     implementation(libs.socketio.client)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+}
+
+tasks.configureEach {
+    if (name.contains("Release", ignoreCase = true) &&
+        (name.startsWith("assemble") || name.startsWith("bundle") || name.startsWith("package") || name.startsWith("sign") || name.startsWith("validate"))
+    ) {
+        val isConfigured = hasReleaseSigningConfig
+        val taskName = name
+        val rootPath = layout.projectDirectory.asFile.parentFile?.absolutePath ?: ""
+        val propFilePath = layout.projectDirectory.file("../keystore.properties").asFile.absolutePath
+
+        val missingMsg = if (!hasValidStoreFile && !releaseStoreFilePath.isNullOrBlank()) {
+            "Keystore file not found at '$releaseStoreFilePath'"
+        } else if (!hasReleaseSigningConfig) {
+            "keystore.properties file missing at '$propFilePath' or contains missing/blank credentials"
+        } else ""
+
+        doFirst {
+            if (!isConfigured) {
+                throw InvalidUserDataException(
+                    "Release build task '$taskName' failed: Release signing is not properly configured ($missingMsg). " +
+                            "Please create 'keystore.properties' in root project directory '$rootPath' with LUMO_UPLOAD_STORE_FILE, LUMO_UPLOAD_STORE_PASSWORD, LUMO_UPLOAD_KEY_ALIAS, and LUMO_UPLOAD_KEY_PASSWORD."
+                )
+            }
+        }
+    }
 }
 
 tasks.withType<Test>().configureEach {
